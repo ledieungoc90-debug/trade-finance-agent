@@ -5,3 +5,5 @@ export * from "./domain/fx.js";
 export * from "./domain/allocation.js";
 export * from "./domain/workflow.js";
 export * from "./domain/audit.js";
+export * from "./config/feishu.js";
+export * from "./feishu/client.js";

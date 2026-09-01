@@ -1,0 +1,30 @@
+import { describe, expect, it, vi } from "vitest";
+import { parseFeishuConfig } from "../../src/config/feishu.js";
+import { FeishuClient } from "../../src/feishu/client.js";
+
+describe("FeishuClient", () => {
+  it("rejects missing credentials", () => {
+    expect(() => parseFeishuConfig({})).toThrow("FEISHU_APP_ID");
+  });
+
+  it("caches tenant token until expiry", async () => {
+    const fetcher = vi.fn().mockResolvedValue(
+      new Response(
+        JSON.stringify({ code: 0, tenant_access_token: "t-1", expire: 7200 }),
+        { status: 200 }
+      )
+    );
+    const client = new FeishuClient(
+      {
+        appId: "cli_x",
+        appSecret: "secret",
+        verificationToken: "verify",
+        baseAppToken: "base"
+      },
+      fetcher
+    );
+    expect(await client.getTenantToken()).toBe("t-1");
+    expect(await client.getTenantToken()).toBe("t-1");
+    expect(fetcher).toHaveBeenCalledTimes(1);
+  });
+});
