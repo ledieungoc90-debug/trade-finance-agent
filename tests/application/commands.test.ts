@@ -3,6 +3,7 @@ import { createBusinessDraft } from "../../src/application/commands.js";
 
 describe("createBusinessDraft", () => {
   it("creates a sales draft assigned to submitter confirmation", async () => {
+    const idempotency = { claim: vi.fn().mockReturnValue(true), release: vi.fn() };
     const repository = {
       findByBusinessId: vi.fn().mockResolvedValue(undefined),
       create: vi.fn().mockResolvedValue("rec_1")
@@ -20,7 +21,8 @@ describe("createBusinessDraft", () => {
           dueOn: "2026-09-30"
         },
         { openId: "ou_sales", role: "sales", requestId: "evt_1" },
-        repository as never
+        repository as never,
+        idempotency
       )
     ).resolves.toEqual({
       recordId: "rec_1",
@@ -38,9 +40,11 @@ describe("createBusinessDraft", () => {
       dueOn: "2026-09-30",
       status: "pending_submitter_confirmation"
     });
+    expect(idempotency.claim).toHaveBeenCalledWith("evt_1");
   });
 
   it("returns the existing draft when the same request is retried", async () => {
+    const idempotency = { claim: vi.fn().mockReturnValue(false), release: vi.fn() };
     const repository = {
       findByBusinessId: vi.fn().mockResolvedValue("rec_existing"),
       create: vi.fn()
@@ -57,16 +61,19 @@ describe("createBusinessDraft", () => {
           dueOn: "2026-09-30"
         },
         { openId: "ou_buyer", role: "procurement", requestId: "evt_2" },
-        repository as never
+        repository as never,
+        idempotency
       )
     ).resolves.toEqual({
       recordId: "rec_existing",
       status: "pending_submitter_confirmation"
     });
     expect(repository.create).not.toHaveBeenCalled();
+    expect(idempotency.claim).toHaveBeenCalledWith("evt_2");
   });
 
   it("rejects a sales submission from procurement", async () => {
+    const idempotency = { claim: vi.fn(), release: vi.fn() };
     const repository = { findByBusinessId: vi.fn(), create: vi.fn() };
     await expect(
       createBusinessDraft(
@@ -80,8 +87,10 @@ describe("createBusinessDraft", () => {
           directCostNet: "70.00"
         },
         { openId: "ou_buyer", role: "procurement", requestId: "evt_3" },
-        repository as never
+        repository as never,
+        idempotency
       )
     ).rejects.toThrow("role cannot submit this business kind");
+    expect(idempotency.claim).not.toHaveBeenCalled();
   });
 });

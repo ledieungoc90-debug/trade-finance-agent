@@ -4,11 +4,13 @@ import {
 } from "../domain/schemas.js";
 import type { BitableRepository } from "../feishu/bitable-repository.js";
 import type { FinanceRole } from "./authorization.js";
+import type { IdempotencyStore } from "./idempotency.js";
 
 export async function createBusinessDraft(
   input: BusinessRecordInput,
   actor: { openId: string; role: FinanceRole; requestId: string },
-  repository: BitableRepository
+  repository: BitableRepository,
+  idempotency: IdempotencyStore
 ): Promise<{
   recordId: string;
   status: "pending_submitter_confirmation";
@@ -23,12 +25,16 @@ export async function createBusinessDraft(
   const table = value.kind === "sale" ? "sales" : "purchases";
   const status = "pending_submitter_confirmation" as const;
   const businessId = `${value.kind.toUpperCase()}-${actor.requestId}`;
+  const claimed = idempotency.claim(actor.requestId);
   const existingRecordId = await repository.findByBusinessId(
     table,
     businessId
   );
   if (existingRecordId) {
     return { recordId: existingRecordId, status };
+  }
+  if (!claimed) {
+    throw new Error("request is already being processed");
   }
   const fields = value.kind === "sale"
     ? {
@@ -54,6 +60,11 @@ export async function createBusinessDraft(
         ...(value.dueOn ? { dueOn: value.dueOn } : {}),
         status
       };
-  const recordId = await repository.create(table, fields);
-  return { recordId, status };
+  try {
+    const recordId = await repository.create(table, fields);
+    return { recordId, status };
+  } catch (error) {
+    idempotency.release(actor.requestId);
+    throw error;
+  }
 }

@@ -12,5 +12,6 @@ export * from "./feishu/bitable-repository.js";
 export * from "./feishu/events.js";
 export * from "./application/authorization.js";
 export * from "./application/commands.js";
+export * from "./application/idempotency.js";
 export * from "./feishu/approval.js";
 export * from "./server.js";
