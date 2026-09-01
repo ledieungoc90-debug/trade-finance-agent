@@ -19,7 +19,7 @@ export function authorize(
   action: FinanceAction,
   context: { isOwner: boolean; isApproved: boolean }
 ): boolean {
-  if (role === "agent") return action === "create" || action === "view";
+  if (role === "agent") return false;
   if (role === "finance") return true;
   if (role === "owner") return action === "view";
   if (action === "create" || action === "view") return context.isOwner;

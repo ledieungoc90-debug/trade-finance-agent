@@ -13,4 +13,10 @@ describe("authorization", () => {
       authorize("agent", "approve", { isOwner: false, isApproved: false })
     ).toBe(false);
   });
+
+  it("does not give the agent independent global view permission", () => {
+    expect(
+      authorize("agent", "view", { isOwner: false, isApproved: true })
+    ).toBe(false);
+  });
 });
