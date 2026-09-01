@@ -11,3 +11,4 @@ export * from "./feishu/table-map.js";
 export * from "./feishu/bitable-repository.js";
 export * from "./feishu/events.js";
 export * from "./application/authorization.js";
+export * from "./application/commands.js";
