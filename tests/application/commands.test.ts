@@ -3,7 +3,10 @@ import { createBusinessDraft } from "../../src/application/commands.js";
 
 describe("createBusinessDraft", () => {
   it("creates a sales draft assigned to submitter confirmation", async () => {
-    const repository = { create: vi.fn().mockResolvedValue("rec_1") };
+    const repository = {
+      findByBusinessId: vi.fn().mockResolvedValue(undefined),
+      create: vi.fn().mockResolvedValue("rec_1")
+    };
     await expect(
       createBusinessDraft(
         {
@@ -16,7 +19,7 @@ describe("createBusinessDraft", () => {
           directCostNet: "700.00",
           dueOn: "2026-09-30"
         },
-        { openId: "ou_sales", role: "sales" },
+        { openId: "ou_sales", role: "sales", requestId: "evt_1" },
         repository as never
       )
     ).resolves.toEqual({
@@ -30,5 +33,50 @@ describe("createBusinessDraft", () => {
         submitterOpenId: "ou_sales"
       })
     );
+  });
+
+  it("returns the existing draft when the same request is retried", async () => {
+    const repository = {
+      findByBusinessId: vi.fn().mockResolvedValue("rec_existing"),
+      create: vi.fn()
+    };
+    await expect(
+      createBusinessDraft(
+        {
+          kind: "purchase",
+          occurredOn: "2026-09-01",
+          counterpartyId: "SUP-1",
+          currency: "CNY",
+          grossAmount: "113.00",
+          taxRate: "0.13",
+          dueOn: "2026-09-30"
+        },
+        { openId: "ou_buyer", role: "procurement", requestId: "evt_2" },
+        repository as never
+      )
+    ).resolves.toEqual({
+      recordId: "rec_existing",
+      status: "pending_submitter_confirmation"
+    });
+    expect(repository.create).not.toHaveBeenCalled();
+  });
+
+  it("rejects a sales submission from procurement", async () => {
+    const repository = { findByBusinessId: vi.fn(), create: vi.fn() };
+    await expect(
+      createBusinessDraft(
+        {
+          kind: "sale",
+          occurredOn: "2026-09-01",
+          counterpartyId: "CUS-1",
+          currency: "CNY",
+          grossAmount: "107.00",
+          taxRate: "0.07",
+          directCostNet: "70.00"
+        },
+        { openId: "ou_buyer", role: "procurement", requestId: "evt_3" },
+        repository as never
+      )
+    ).rejects.toThrow("role cannot submit this business kind");
   });
 });

@@ -1,4 +1,3 @@
-import { randomUUID } from "node:crypto";
 import {
   BusinessRecordInputSchema,
   type BusinessRecordInput
@@ -8,7 +7,7 @@ import type { FinanceRole } from "./authorization.js";
 
 export async function createBusinessDraft(
   input: BusinessRecordInput,
-  actor: { openId: string; role: FinanceRole },
+  actor: { openId: string; role: FinanceRole; requestId: string },
   repository: BitableRepository
 ): Promise<{
   recordId: string;
@@ -23,9 +22,17 @@ export async function createBusinessDraft(
   }
   const table = value.kind === "sale" ? "sales" : "purchases";
   const status = "pending_submitter_confirmation" as const;
+  const businessId = `${value.kind.toUpperCase()}-${actor.requestId}`;
+  const existingRecordId = await repository.findByBusinessId(
+    table,
+    businessId
+  );
+  if (existingRecordId) {
+    return { recordId: existingRecordId, status };
+  }
   const recordId = await repository.create(table, {
     ...value,
-    businessId: `${value.kind.toUpperCase()}-${randomUUID()}`,
+    businessId,
     submitterOpenId: actor.openId,
     status
   });
