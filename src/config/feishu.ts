@@ -16,13 +16,27 @@ export type FeishuConfig = {
   tableIds: Record<string, string>;
 };
 
+const tableIdsSchema = z
+  .object({
+    customers: z.string().min(1),
+    suppliers: z.string().min(1),
+    sales: z.string().min(1),
+    purchases: z.string().min(1),
+    expenses: z.string().min(1),
+    transactions: z.string().min(1),
+    allocations: z.string().min(1),
+    fxRates: z.string().min(1),
+    audit: z.string().min(1)
+  })
+  .strict();
+
 export function parseFeishuConfig(
   env: Record<string, string | undefined>
 ): FeishuConfig {
   const value = schema.parse(env);
-  const tableIds = z
-    .record(z.string(), z.string().min(1))
-    .parse(JSON.parse(value.FEISHU_TABLE_IDS_JSON));
+  const tableIds = tableIdsSchema.parse(
+    JSON.parse(value.FEISHU_TABLE_IDS_JSON)
+  );
   return {
     appId: value.FEISHU_APP_ID,
     appSecret: value.FEISHU_APP_SECRET,

@@ -8,15 +8,38 @@ describe("FeishuClient", () => {
   });
 
   it("loads table ids only from the environment", () => {
+    const tableIds = {
+      customers: "tbl_customers",
+      suppliers: "tbl_suppliers",
+      sales: "tbl_sales",
+      purchases: "tbl_purchases",
+      expenses: "tbl_expenses",
+      transactions: "tbl_transactions",
+      allocations: "tbl_allocations",
+      fxRates: "tbl_fx",
+      audit: "tbl_audit"
+    };
     expect(
       parseFeishuConfig({
         FEISHU_APP_ID: "cli_x",
         FEISHU_APP_SECRET: "secret",
         FEISHU_VERIFICATION_TOKEN: "verify",
         FEISHU_BASE_APP_TOKEN: "base",
-        FEISHU_TABLE_IDS_JSON: JSON.stringify({ sales: "tbl_sales" })
+        FEISHU_TABLE_IDS_JSON: JSON.stringify(tableIds)
       }).tableIds
-    ).toEqual({ sales: "tbl_sales" });
+    ).toEqual(tableIds);
+  });
+
+  it("rejects a partial table mapping", () => {
+    expect(() =>
+      parseFeishuConfig({
+        FEISHU_APP_ID: "cli_x",
+        FEISHU_APP_SECRET: "secret",
+        FEISHU_VERIFICATION_TOKEN: "verify",
+        FEISHU_BASE_APP_TOKEN: "base",
+        FEISHU_TABLE_IDS_JSON: JSON.stringify({ sales: "tbl_sales" })
+      })
+    ).toThrow();
   });
 
   it("caches tenant token until expiry", async () => {

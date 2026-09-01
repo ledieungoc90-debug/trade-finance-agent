@@ -30,11 +30,30 @@ export async function createBusinessDraft(
   if (existingRecordId) {
     return { recordId: existingRecordId, status };
   }
-  const recordId = await repository.create(table, {
-    ...value,
-    businessId,
-    submitterOpenId: actor.openId,
-    status
-  });
+  const fields = value.kind === "sale"
+    ? {
+        businessId,
+        customerId: value.counterpartyId,
+        salesOpenId: actor.openId,
+        occurredOn: value.occurredOn,
+        currency: value.currency,
+        grossAmount: value.grossAmount,
+        taxRate: value.taxRate,
+        directCostNet: value.directCostNet,
+        ...(value.dueOn ? { dueOn: value.dueOn } : {}),
+        status
+      }
+    : {
+        businessId,
+        supplierId: value.counterpartyId,
+        buyerOpenId: actor.openId,
+        occurredOn: value.occurredOn,
+        currency: value.currency,
+        grossAmount: value.grossAmount,
+        taxRate: value.taxRate,
+        ...(value.dueOn ? { dueOn: value.dueOn } : {}),
+        status
+      };
+  const recordId = await repository.create(table, fields);
   return { recordId, status };
 }

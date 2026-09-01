@@ -26,13 +26,18 @@ describe("createBusinessDraft", () => {
       recordId: "rec_1",
       status: "pending_submitter_confirmation"
     });
-    expect(repository.create).toHaveBeenCalledWith(
-      "sales",
-      expect.objectContaining({
-        status: "pending_submitter_confirmation",
-        submitterOpenId: "ou_sales"
-      })
-    );
+    expect(repository.create).toHaveBeenCalledWith("sales", {
+      businessId: "SALE-evt_1",
+      customerId: "CUS-1",
+      salesOpenId: "ou_sales",
+      occurredOn: "2026-09-01",
+      currency: "USD",
+      grossAmount: "1070.00",
+      taxRate: "0.07",
+      directCostNet: "700.00",
+      dueOn: "2026-09-30",
+      status: "pending_submitter_confirmation"
+    });
   });
 
   it("returns the existing draft when the same request is retried", async () => {
