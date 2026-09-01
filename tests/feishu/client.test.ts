@@ -7,6 +7,18 @@ describe("FeishuClient", () => {
     expect(() => parseFeishuConfig({})).toThrow("FEISHU_APP_ID");
   });
 
+  it("loads table ids only from the environment", () => {
+    expect(
+      parseFeishuConfig({
+        FEISHU_APP_ID: "cli_x",
+        FEISHU_APP_SECRET: "secret",
+        FEISHU_VERIFICATION_TOKEN: "verify",
+        FEISHU_BASE_APP_TOKEN: "base",
+        FEISHU_TABLE_IDS_JSON: JSON.stringify({ sales: "tbl_sales" })
+      }).tableIds
+    ).toEqual({ sales: "tbl_sales" });
+  });
+
   it("caches tenant token until expiry", async () => {
     const fetcher = vi.fn().mockResolvedValue(
       new Response(
@@ -19,7 +31,8 @@ describe("FeishuClient", () => {
         appId: "cli_x",
         appSecret: "secret",
         verificationToken: "verify",
-        baseAppToken: "base"
+        baseAppToken: "base",
+        tableIds: {}
       },
       fetcher
     );
