@@ -1,5 +1,6 @@
 import { closeSync, mkdirSync, openSync, unlinkSync } from "node:fs";
 import { join } from "node:path";
+import { createHash } from "node:crypto";
 
 export interface IdempotencyStore {
   claim(key: string): boolean;
@@ -15,7 +16,8 @@ export class FileIdempotencyStore implements IdempotencyStore {
     if (!/^[A-Za-z0-9_.:-]{1,128}$/.test(key)) {
       throw new Error("invalid idempotency key");
     }
-    return join(this.directory, `${key}.claimed`);
+    const digest = createHash("sha256").update(key).digest("hex");
+    return join(this.directory, `${digest}.claimed`);
   }
 
   claim(key: string): boolean {
