@@ -9,3 +9,5 @@ export * from "./config/feishu.js";
 export * from "./feishu/client.js";
 export * from "./feishu/table-map.js";
 export * from "./feishu/bitable-repository.js";
+export * from "./feishu/events.js";
+export * from "./application/authorization.js";
