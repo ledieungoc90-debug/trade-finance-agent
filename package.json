@@ -4,6 +4,7 @@
   "type": "module",
   "scripts": {
     "test": "vitest run",
+    "test:phase2": "vitest run tests/feishu tests/application tests/server.test.ts",
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
