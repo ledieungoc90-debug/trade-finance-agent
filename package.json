@@ -3,6 +3,8 @@
   "private": true,
   "type": "module",
   "scripts": {
+    "build": "tsc --project tsconfig.build.json",
+    "start": "node dist/main.js",
     "test": "vitest run",
     "test:phase2": "vitest run tests/feishu tests/application tests/server.test.ts",
     "typecheck": "tsc --noEmit"

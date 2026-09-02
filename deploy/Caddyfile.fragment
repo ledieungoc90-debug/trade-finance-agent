@@ -1,0 +1,9 @@
+cw.panvetortex.com {
+  encode gzip zstd
+  reverse_proxy trade-finance-agent:3000
+  header {
+    X-Content-Type-Options "nosniff"
+    Referrer-Policy "no-referrer"
+    Permissions-Policy "camera=(), microphone=(), geolocation=()"
+  }
+}

@@ -1,0 +1,28 @@
+services:
+  finance-agent:
+    build:
+      context: ..
+      dockerfile: Dockerfile
+    container_name: trade-finance-agent
+    restart: unless-stopped
+    env_file:
+      - .env
+    environment:
+      NODE_ENV: production
+      PORT: "3000"
+      FINANCE_IDEMPOTENCY_DIR: /app/data/idempotency
+    volumes:
+      - ./data:/app/data
+    networks:
+      - public_proxy
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/health').then(r=>{if(!r.ok)process.exit(1)}).catch(()=>process.exit(1))"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+
+networks:
+  public_proxy:
+    external: true
+    name: deploy_default

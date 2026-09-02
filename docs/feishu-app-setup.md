@@ -88,6 +88,24 @@ FEISHU_TABLE_IDS_JSON={"customers":"tbl_x","suppliers":"tbl_x","sales":"tbl_x","
 - 老板只有只读权限，Agent 无审核、核销或关账权限。
 - Git 仓库中不存在真实密钥、表格 ID 和财务数据。
 
+## 8. 公网部署
+
+生产入口为 `https://cw.panvetortex.com/feishu/events`，健康检查为
+`https://cw.panvetortex.com/health`。服务器目录使用
+`/opt/trade-finance-agent`，密钥只写入 `deploy/.env` 并设置为 `600`。
+
+部署命令：
+
+```bash
+cd /opt/trade-finance-agent/deploy
+docker compose up -d --build
+docker compose ps
+```
+
+应用加入现有 Caddy 的 `deploy_default` 网络，不直接映射公网端口。
+将 `deploy/Caddyfile.fragment` 追加到现有 Caddyfile 后，必须先执行
+`caddy validate`，验证通过才 reload。
+
 ## 官方参考
 
 - [飞书开放平台：tenant_access_token](https://open.feishu.cn/document/server-docs/authentication-management/access-token/tenant_access_token_internal)
