@@ -16,6 +16,7 @@ export class FeishuClient {
       "https://open.feishu.cn/open-apis/auth/v3/tenant_access_token/internal",
       {
         method: "POST",
+        signal: AbortSignal.timeout(30_000),
         headers: { "content-type": "application/json" },
         body: JSON.stringify({
           app_id: this.config.appId,
@@ -50,6 +51,7 @@ export class FeishuClient {
       `https://open.feishu.cn/open-apis${path}`,
       {
         ...init,
+        signal: init.signal ?? AbortSignal.timeout(30_000),
         headers: {
           authorization: `Bearer ${token}`,
           "content-type": "application/json",

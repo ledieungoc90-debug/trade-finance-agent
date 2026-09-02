@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { mkdtempSync, readdirSync, rmSync } from "node:fs";
+import { mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { createHash } from "node:crypto";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { FileIdempotencyStore } from "../../src/application/idempotency.js";
@@ -35,11 +36,25 @@ describe("FileIdempotencyStore", () => {
 
   it("recovers an abandoned claim but preserves a completed claim", () => {
     const directory = mkdtempSync(join(tmpdir(), "finance-events-"));
+    const digest = createHash("sha256").update("evt_stale").digest("hex");
+    writeFileSync(
+      join(directory, `${digest}.claimed`),
+      JSON.stringify({ state: "claimed", claimedAt: 0 })
+    );
     const store = new FileIdempotencyStore(directory, 0);
-    expect(store.claim("evt_stale")).toBe(true);
     expect(store.claim("evt_stale")).toBe(true);
     store.complete("evt_stale");
     expect(store.claim("evt_stale")).toBe(false);
+    rmSync(directory, { recursive: true, force: true });
+  });
+
+  it("never steals a claim active in this process", () => {
+    const directory = mkdtempSync(join(tmpdir(), "finance-events-"));
+    const first = new FileIdempotencyStore(directory, 0);
+    const second = new FileIdempotencyStore(directory, 0);
+    expect(first.claim("evt_active")).toBe(true);
+    expect(second.claim("evt_active")).toBe(false);
+    first.release("evt_active");
     rmSync(directory, { recursive: true, force: true });
   });
 });

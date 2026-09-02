@@ -6,7 +6,7 @@ import {
   unlinkSync,
   writeFileSync
 } from "node:fs";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 import { createHash } from "node:crypto";
 
 export interface IdempotencyStore {
@@ -16,11 +16,15 @@ export interface IdempotencyStore {
 }
 
 export class FileIdempotencyStore implements IdempotencyStore {
+  private static readonly activeClaims = new Set<string>();
+  private readonly directory: string;
+
   constructor(
-    private readonly directory: string,
+    directory: string,
     private readonly leaseMs = 5 * 60 * 1000
   ) {
-    mkdirSync(directory, { recursive: true });
+    this.directory = resolve(directory);
+    mkdirSync(this.directory, { recursive: true });
   }
 
   private claimPath(key: string): string {
@@ -40,9 +44,11 @@ export class FileIdempotencyStore implements IdempotencyStore {
         JSON.stringify({ state: "claimed", claimedAt: Date.now() })
       );
       closeSync(descriptor);
+      FileIdempotencyStore.activeClaims.add(path);
       return true;
     } catch (error) {
       if ((error as NodeJS.ErrnoException).code === "EEXIST") {
+        if (FileIdempotencyStore.activeClaims.has(path)) return false;
         const state = JSON.parse(readFileSync(path, "utf8")) as {
           state: "claimed" | "completed";
           claimedAt?: number;
@@ -62,17 +68,22 @@ export class FileIdempotencyStore implements IdempotencyStore {
   }
 
   complete(key: string): void {
+    const path = this.claimPath(key);
     writeFileSync(
-      this.claimPath(key),
+      path,
       JSON.stringify({ state: "completed", completedAt: Date.now() })
     );
+    FileIdempotencyStore.activeClaims.delete(path);
   }
 
   release(key: string): void {
+    const path = this.claimPath(key);
     try {
-      unlinkSync(this.claimPath(key));
+      unlinkSync(path);
     } catch (error) {
       if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
+    } finally {
+      FileIdempotencyStore.activeClaims.delete(path);
     }
   }
 }
