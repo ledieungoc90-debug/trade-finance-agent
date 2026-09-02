@@ -4,6 +4,7 @@ import type { FeishuClient } from "./client.js";
 
 export type ApprovalInstance = {
   instance_code: string;
+  approval_code: string;
   status: string;
   user_id: string;
   form: string;
@@ -43,6 +44,8 @@ export function normalizeExpenseApproval(
     applicantOpenId: instance.user_id,
     grossAmount: field("金额"),
     currency: field("币种"),
+    occurredOn: field("发生日期"),
+    category: field("费用类别"),
     approvalInstanceId: instance.instance_code,
     status: "pending_finance_review"
   };
@@ -50,6 +53,7 @@ export function normalizeExpenseApproval(
 
 export async function syncExpenseApproval(
   instanceCode: string,
+  expectedApprovalCode: string,
   approvalApi: ApprovalApi,
   repository: BitableRepository,
   idempotency: IdempotencyStore
@@ -57,15 +61,23 @@ export async function syncExpenseApproval(
   const claimKey = `approval:${instanceCode}`;
   const businessId = `EXP-${instanceCode}`;
   const claimed = idempotency.claim(claimKey);
-  const existing = await repository.findByBusinessId("expenses", businessId);
-  if (existing) return existing;
-  if (!claimed) throw new Error("approval is already being processed");
   try {
+    const existing = await repository.findByBusinessId("expenses", businessId);
+    if (existing) {
+      if (claimed) idempotency.complete(claimKey);
+      return existing;
+    }
+    if (!claimed) throw new Error("approval is already being processed");
     const instance = await approvalApi.getInstance(instanceCode);
+    if (instance.approval_code !== expectedApprovalCode) {
+      throw new Error("unexpected approval definition");
+    }
     const fields = normalizeExpenseApproval(instance);
-    return await repository.create("expenses", fields);
+    const recordId = await repository.create("expenses", fields);
+    idempotency.complete(claimKey);
+    return recordId;
   } catch (error) {
-    idempotency.release(claimKey);
+    if (claimed) idempotency.release(claimKey);
     throw error;
   }
 }

@@ -25,6 +25,8 @@ describe("FeishuClient", () => {
         FEISHU_APP_SECRET: "secret",
         FEISHU_VERIFICATION_TOKEN: "verify",
         FEISHU_BASE_APP_TOKEN: "base",
+        FEISHU_EXPENSE_APPROVAL_CODE: "EXPENSE-APPROVAL",
+        FINANCE_IDEMPOTENCY_DIR: "data/events",
         FEISHU_TABLE_IDS_JSON: JSON.stringify(tableIds)
       }).tableIds
     ).toEqual(tableIds);
@@ -37,6 +39,8 @@ describe("FeishuClient", () => {
         FEISHU_APP_SECRET: "secret",
         FEISHU_VERIFICATION_TOKEN: "verify",
         FEISHU_BASE_APP_TOKEN: "base",
+        FEISHU_EXPENSE_APPROVAL_CODE: "EXPENSE-APPROVAL",
+        FINANCE_IDEMPOTENCY_DIR: "data/events",
         FEISHU_TABLE_IDS_JSON: JSON.stringify({ sales: "tbl_sales" })
       })
     ).toThrow();
@@ -55,7 +59,9 @@ describe("FeishuClient", () => {
         appSecret: "secret",
         verificationToken: "verify",
         baseAppToken: "base",
-        tableIds: {}
+        tableIds: {},
+        expenseApprovalCode: "EXPENSE-APPROVAL",
+        idempotencyDirectory: "data/events"
       },
       fetcher
     );

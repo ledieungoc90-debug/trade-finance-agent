@@ -26,17 +26,14 @@ export async function createBusinessDraft(
   const status = "pending_submitter_confirmation" as const;
   const businessId = `${value.kind.toUpperCase()}-${actor.requestId}`;
   const claimed = idempotency.claim(actor.requestId);
-  const existingRecordId = await repository.findByBusinessId(
-    table,
-    businessId
-  );
-  if (existingRecordId) {
-    return { recordId: existingRecordId, status };
-  }
-  if (!claimed) {
-    throw new Error("request is already being processed");
-  }
-  const fields = value.kind === "sale"
+  try {
+    const existingRecordId = await repository.findByBusinessId(table, businessId);
+    if (existingRecordId) {
+      if (claimed) idempotency.complete(actor.requestId);
+      return { recordId: existingRecordId, status };
+    }
+    if (!claimed) throw new Error("request is already being processed");
+    const fields = value.kind === "sale"
     ? {
         businessId,
         customerId: value.counterpartyId,
@@ -60,11 +57,11 @@ export async function createBusinessDraft(
         ...(value.dueOn ? { dueOn: value.dueOn } : {}),
         status
       };
-  try {
     const recordId = await repository.create(table, fields);
+    idempotency.complete(actor.requestId);
     return { recordId, status };
   } catch (error) {
-    idempotency.release(actor.requestId);
+    if (claimed) idempotency.release(actor.requestId);
     throw error;
   }
 }

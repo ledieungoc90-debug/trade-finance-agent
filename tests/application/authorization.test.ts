@@ -8,15 +8,15 @@ describe("authorization", () => {
     ).toBe(true);
   });
 
-  it("prevents the agent from approving", () => {
+  it("prevents agent execution from approving for a human", () => {
     expect(
-      authorize("agent", "approve", { isOwner: false, isApproved: false })
+      authorize("finance", "approve", { isOwner: false, isApproved: false }, true)
     ).toBe(false);
   });
 
-  it("does not give the agent independent global view permission", () => {
+  it("lets agent execution create only within invoking human scope", () => {
     expect(
-      authorize("agent", "view", { isOwner: false, isApproved: true })
-    ).toBe(false);
+      authorize("sales", "create", { isOwner: true, isApproved: false }, true)
+    ).toBe(true);
   });
 });

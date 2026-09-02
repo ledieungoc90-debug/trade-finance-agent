@@ -56,6 +56,8 @@ FEISHU_APP_ID=由飞书开放平台生成
 FEISHU_APP_SECRET=仅保存在部署环境
 FEISHU_VERIFICATION_TOKEN=仅保存在部署环境
 FEISHU_BASE_APP_TOKEN=财务多维表格的 App Token
+FEISHU_EXPENSE_APPROVAL_CODE=指定报销审批定义代码
+FINANCE_IDEMPOTENCY_DIR=Hermes 单实例可持久化目录
 FEISHU_TABLE_IDS_JSON={"customers":"tbl_x","suppliers":"tbl_x","sales":"tbl_x","purchases":"tbl_x","expenses":"tbl_x","transactions":"tbl_x","allocations":"tbl_x","fxRates":"tbl_x","audit":"tbl_x"}
 ```
 
@@ -73,6 +75,8 @@ FEISHU_TABLE_IDS_JSON={"customers":"tbl_x","suppliers":"tbl_x","sales":"tbl_x","
 - 附件或无附件说明
 
 审批通过只生成 `pending_finance_review` 记录，仍由财务复核后入账。
+
+第一期部署约束为单个 Hermes Agent 实例，`FINANCE_IDEMPOTENCY_DIR` 必须位于重启后仍保留的本地目录。若未来部署多个实例，必须把事件锁迁移到共享的事务型存储后才能扩容。
 
 ## 7. 联调验收
 

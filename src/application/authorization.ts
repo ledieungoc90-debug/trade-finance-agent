@@ -3,8 +3,7 @@ export type FinanceRole =
   | "procurement"
   | "employee"
   | "finance"
-  | "owner"
-  | "agent";
+  | "owner";
 
 export type FinanceAction =
   | "create"
@@ -17,9 +16,13 @@ export type FinanceAction =
 export function authorize(
   role: FinanceRole,
   action: FinanceAction,
-  context: { isOwner: boolean; isApproved: boolean }
+  context: { isOwner: boolean; isApproved: boolean },
+  executedByAgent = false
 ): boolean {
-  if (role === "agent") return false;
+  if (
+    executedByAgent &&
+    (action === "approve" || action === "allocate" || action === "close")
+  ) return false;
   if (role === "finance") return true;
   if (role === "owner") return action === "view";
   if (action === "create" || action === "view") return context.isOwner;

@@ -32,4 +32,14 @@ describe("FileIdempotencyStore", () => {
     ]);
     rmSync(directory, { recursive: true, force: true });
   });
+
+  it("recovers an abandoned claim but preserves a completed claim", () => {
+    const directory = mkdtempSync(join(tmpdir(), "finance-events-"));
+    const store = new FileIdempotencyStore(directory, 0);
+    expect(store.claim("evt_stale")).toBe(true);
+    expect(store.claim("evt_stale")).toBe(true);
+    store.complete("evt_stale");
+    expect(store.claim("evt_stale")).toBe(false);
+    rmSync(directory, { recursive: true, force: true });
+  });
 });

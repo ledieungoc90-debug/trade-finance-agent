@@ -5,7 +5,9 @@ const schema = z.object({
   FEISHU_APP_SECRET: z.string().min(1),
   FEISHU_VERIFICATION_TOKEN: z.string().min(1),
   FEISHU_BASE_APP_TOKEN: z.string().min(1),
-  FEISHU_TABLE_IDS_JSON: z.string().min(2)
+  FEISHU_TABLE_IDS_JSON: z.string().min(2),
+  FEISHU_EXPENSE_APPROVAL_CODE: z.string().min(1),
+  FINANCE_IDEMPOTENCY_DIR: z.string().min(1)
 });
 
 export type FeishuConfig = {
@@ -14,6 +16,8 @@ export type FeishuConfig = {
   verificationToken: string;
   baseAppToken: string;
   tableIds: Record<string, string>;
+  expenseApprovalCode: string;
+  idempotencyDirectory: string;
 };
 
 const tableIdsSchema = z
@@ -42,6 +46,8 @@ export function parseFeishuConfig(
     appSecret: value.FEISHU_APP_SECRET,
     verificationToken: value.FEISHU_VERIFICATION_TOKEN,
     baseAppToken: value.FEISHU_BASE_APP_TOKEN,
-    tableIds
+    tableIds,
+    expenseApprovalCode: value.FEISHU_EXPENSE_APPROVAL_CODE,
+    idempotencyDirectory: value.FINANCE_IDEMPOTENCY_DIR
   };
 }

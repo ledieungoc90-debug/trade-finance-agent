@@ -9,11 +9,14 @@ describe("expense approval", () => {
     expect(
       normalizeExpenseApproval({
         instance_code: "APR-1",
+        approval_code: "EXPENSE-APPROVAL",
         status: "APPROVED",
         user_id: "ou_1",
         form: JSON.stringify([
           { name: "金额", value: "88.50" },
           { name: "币种", value: "CNY" }
+          ,{ name: "发生日期", value: "2026-09-01" }
+          ,{ name: "费用类别", value: "差旅费" }
         ])
       })
     ).toMatchObject({
@@ -28,11 +31,14 @@ describe("expense approval", () => {
   it("fetches and idempotently writes an approved expense", async () => {
     const instance = {
       instance_code: "APR-2",
+      approval_code: "EXPENSE-APPROVAL",
       status: "APPROVED",
       user_id: "ou_2",
       form: JSON.stringify([
         { name: "金额", value: "120.00" },
         { name: "币种", value: "CNY" }
+        ,{ name: "发生日期", value: "2026-09-01" }
+        ,{ name: "费用类别", value: "办公费" }
       ])
     };
     const approvalApi = { getInstance: vi.fn().mockResolvedValue(instance) };
@@ -40,10 +46,11 @@ describe("expense approval", () => {
       findByBusinessId: vi.fn().mockResolvedValue(undefined),
       create: vi.fn().mockResolvedValue("rec_expense")
     };
-    const idempotency = { claim: vi.fn().mockReturnValue(true), release: vi.fn() };
+    const idempotency = { claim: vi.fn().mockReturnValue(true), complete: vi.fn(), release: vi.fn() };
     await expect(
       syncExpenseApproval(
         "APR-2",
+        "EXPENSE-APPROVAL",
         approvalApi,
         repository as never,
         idempotency
@@ -55,6 +62,8 @@ describe("expense approval", () => {
       grossAmount: "120.00",
       currency: "CNY",
       approvalInstanceId: "APR-2",
+      occurredOn: "2026-09-01",
+      category: "办公费",
       status: "pending_finance_review"
     });
   });
