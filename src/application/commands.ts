@@ -6,6 +6,10 @@ import type { BitableRepository } from "../feishu/bitable-repository.js";
 import type { FinanceRole } from "./authorization.js";
 import type { IdempotencyStore } from "./idempotency.js";
 
+function feishuDate(value: string): number {
+  return Date.parse(`${value}T00:00:00+08:00`);
+}
+
 export async function createBusinessDraft(
   input: BusinessRecordInput,
   actor: { openId: string; role: FinanceRole; requestId: string },
@@ -38,23 +42,23 @@ export async function createBusinessDraft(
         businessId,
         customerId: value.counterpartyId,
         salesOpenId: actor.openId,
-        occurredOn: value.occurredOn,
+        occurredOn: feishuDate(value.occurredOn),
         currency: value.currency,
-        grossAmount: value.grossAmount,
-        taxRate: value.taxRate,
-        directCostNet: value.directCostNet,
-        ...(value.dueOn ? { dueOn: value.dueOn } : {}),
+        grossAmount: Number(value.grossAmount),
+        taxRate: Number(value.taxRate),
+        directCostNet: Number(value.directCostNet),
+        ...(value.dueOn ? { dueOn: feishuDate(value.dueOn) } : {}),
         status
       }
     : {
         businessId,
         supplierId: value.counterpartyId,
         buyerOpenId: actor.openId,
-        occurredOn: value.occurredOn,
+        occurredOn: feishuDate(value.occurredOn),
         currency: value.currency,
-        grossAmount: value.grossAmount,
-        taxRate: value.taxRate,
-        ...(value.dueOn ? { dueOn: value.dueOn } : {}),
+        grossAmount: Number(value.grossAmount),
+        taxRate: Number(value.taxRate),
+        ...(value.dueOn ? { dueOn: feishuDate(value.dueOn) } : {}),
         status
       };
     const recordId = await repository.create(table, fields);

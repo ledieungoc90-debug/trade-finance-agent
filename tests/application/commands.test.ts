@@ -32,12 +32,12 @@ describe("createBusinessDraft", () => {
       businessId: "SALE-evt_1",
       customerId: "CUS-1",
       salesOpenId: "ou_sales",
-      occurredOn: "2026-09-01",
+      occurredOn: Date.parse("2026-09-01T00:00:00+08:00"),
       currency: "USD",
-      grossAmount: "1070.00",
-      taxRate: "0.07",
-      directCostNet: "700.00",
-      dueOn: "2026-09-30",
+      grossAmount: 1070,
+      taxRate: 0.07,
+      directCostNet: 700,
+      dueOn: Date.parse("2026-09-30T00:00:00+08:00"),
       status: "pending_submitter_confirmation"
     });
     expect(idempotency.claim).toHaveBeenCalledWith("evt_1");
