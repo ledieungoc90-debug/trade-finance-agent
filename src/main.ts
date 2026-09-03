@@ -5,6 +5,7 @@ import { FeishuApprovalApi, syncExpenseApproval } from "./feishu/approval.js";
 import { FeishuClient } from "./feishu/client.js";
 import { createHttpServer } from "./http-server.js";
 import { createEventHandler } from "./server.js";
+import * as lark from "@larksuiteoapi/node-sdk";
 
 const config = parseFeishuConfig(process.env);
 const client = new FeishuClient(config);
@@ -39,3 +40,42 @@ const server = createHttpServer(handler);
 server.listen(port, "0.0.0.0", () => {
   console.info(JSON.stringify({ event: "server_started", port }));
 });
+
+const eventDispatcher = new lark.EventDispatcher({
+  verificationToken: config.verificationToken,
+  loggerLevel: lark.LoggerLevel.warn
+}).register({
+  "im.message.receive_v1": async (event) => {
+    await handler({
+      token: config.verificationToken,
+      header: {
+        event_id: `ws:${event.message.message_id}`,
+        event_type: "im.message.receive_v1"
+      },
+      event
+    });
+  }
+});
+
+const wsClient = new lark.WSClient({
+  appId: config.appId,
+  appSecret: config.appSecret,
+  domain: lark.Domain.Feishu,
+  loggerLevel: lark.LoggerLevel.warn,
+  autoReconnect: true,
+  handshakeTimeoutMs: 15_000,
+  onReady() {
+    console.info(JSON.stringify({ event: "feishu_long_connection_ready" }));
+  },
+  onError(error) {
+    console.error(JSON.stringify({ event: "feishu_long_connection_error", message: error.message }));
+  },
+  onReconnecting() {
+    console.warn(JSON.stringify({ event: "feishu_long_connection_reconnecting" }));
+  },
+  onReconnected() {
+    console.info(JSON.stringify({ event: "feishu_long_connection_reconnected" }));
+  }
+});
+
+void wsClient.start({ eventDispatcher });

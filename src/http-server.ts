@@ -4,8 +4,12 @@ type EventHandler = (body: unknown) => Promise<Record<string, string>>;
 const MAX_BODY_BYTES = 1024 * 1024;
 
 function json(response: ServerResponse, status: number, body: unknown): void {
-  response.writeHead(status, { "content-type": "application/json; charset=utf-8" });
-  response.end(JSON.stringify(body));
+  const payload = JSON.stringify(body);
+  response.writeHead(status, {
+    "content-type": "application/json; charset=utf-8",
+    "content-length": Buffer.byteLength(payload)
+  });
+  response.end(payload);
 }
 
 async function readJson(request: IncomingMessage): Promise<unknown> {

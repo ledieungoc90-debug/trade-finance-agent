@@ -10,6 +10,7 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
+    "@larksuiteoapi/node-sdk": "^1.73.1",
     "decimal.js": "^10.6.0",
     "zod": "^4.1.5"
   },

@@ -37,6 +37,8 @@ describe("HTTP server", () => {
       body: JSON.stringify(body)
     });
     expect(response.status).toBe(200);
+    expect(response.headers.get("content-length")).toBe(String(Buffer.byteLength(JSON.stringify({ challenge: "abc" }))));
+    expect(response.headers.get("transfer-encoding")).toBeNull();
     await expect(response.json()).resolves.toEqual({ challenge: "abc" });
     expect(handler).toHaveBeenCalledWith(body);
   });
