@@ -1,0 +1,10 @@
+.git
+.worktrees
+node_modules
+dist
+coverage
+.env
+.data
+docs
+tests
+*.pem
