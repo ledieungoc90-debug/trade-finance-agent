@@ -27,11 +27,11 @@
 
 ## 3. 配置事件订阅
 
-1. 配置 HTTPS 事件回调地址。
-2. 设置 Verification Token，并写入部署环境变量。
-3. 第一期不启用 Encrypt Key；启用前必须增加事件解密代码与测试。
-4. 订阅消息接收事件 `im.message.receive_v1`。
-5. 用 URL verification challenge 验证回调地址。
+1. 订阅方式选择“使用长连接接收事件”。
+2. 启动服务后点击“验证”，确认飞书显示连接成功。
+3. 订阅消息事件 `im.message.receive_v1` 和审批事件 `approval.instance.status_changed_v4`。
+4. 审批事件仅处理状态为 `APPROVED` 且审批定义代码与部署配置一致的实例。
+5. HTTPS 回调 `/feishu/events` 仅作为兼容回退方案；启用前需设置 Verification Token，第一期不启用 Encrypt Key。
 
 ## 4. 创建多维表格
 
@@ -90,7 +90,8 @@ FEISHU_TABLE_IDS_JSON={"customers":"tbl_x","suppliers":"tbl_x","sales":"tbl_x","
 
 ## 8. 公网部署
 
-生产入口为 `https://cw.panvetortex.com/feishu/events`，健康检查为
+生产事件通道使用飞书官方长连接。公网保留兼容回调入口
+`https://cw.panvetortex.com/feishu/events`，健康检查为
 `https://cw.panvetortex.com/health`。服务器目录使用
 `/opt/trade-finance-agent`，密钥只写入 `deploy/.env` 并设置为 `600`。
 

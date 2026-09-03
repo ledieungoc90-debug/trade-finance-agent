@@ -15,7 +15,7 @@ services:
       PORT: "3000"
       FINANCE_IDEMPOTENCY_DIR: /app/data/idempotency
     volumes:
-      - ./data:/app/data
+      - finance_data:/app/data
     networks:
       - public_proxy
     healthcheck:
@@ -29,3 +29,6 @@ networks:
   public_proxy:
     external: true
     name: deploy_default
+
+volumes:
+  finance_data:

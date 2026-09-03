@@ -6,6 +6,7 @@ import { FeishuClient } from "./feishu/client.js";
 import { createHttpServer } from "./http-server.js";
 import { createEventHandler } from "./server.js";
 import * as lark from "@larksuiteoapi/node-sdk";
+import { exitOnTerminalConnectionError, handleApprovedExpense } from "./feishu/long-connection.js";
 
 const config = parseFeishuConfig(process.env);
 const client = new FeishuClient(config);
@@ -54,6 +55,11 @@ const eventDispatcher = new lark.EventDispatcher({
       },
       event
     });
+  },
+  "approval.instance.status_changed_v4": async (event) => {
+    await handleApprovedExpense(event, config.expenseApprovalCode, async (instanceCode) => {
+      await syncExpenseApproval(instanceCode, config.expenseApprovalCode, approvalApi, repository, idempotency);
+    });
   }
 });
 
@@ -68,7 +74,7 @@ const wsClient = new lark.WSClient({
     console.info(JSON.stringify({ event: "feishu_long_connection_ready" }));
   },
   onError(error) {
-    console.error(JSON.stringify({ event: "feishu_long_connection_error", message: error.message }));
+    exitOnTerminalConnectionError(error);
   },
   onReconnecting() {
     console.warn(JSON.stringify({ event: "feishu_long_connection_reconnecting" }));
