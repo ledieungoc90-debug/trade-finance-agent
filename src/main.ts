@@ -56,7 +56,11 @@ const eventDispatcher = new lark.EventDispatcher({
       event
     });
   },
-  "approval.instance.status_changed_v4": async (event) => {
+  "approval_instance": async (event: {
+    approval_code?: string;
+    instance_code?: string;
+    status?: string;
+  }) => {
     await handleApprovedExpense(event, config.expenseApprovalCode, async (instanceCode) => {
       await syncExpenseApproval(instanceCode, config.expenseApprovalCode, approvalApi, repository, idempotency);
     });

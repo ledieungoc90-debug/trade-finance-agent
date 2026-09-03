@@ -29,7 +29,7 @@
 
 1. 订阅方式选择“使用长连接接收事件”。
 2. 启动服务后点击“验证”，确认飞书显示连接成功。
-3. 订阅消息事件 `im.message.receive_v1` 和审批事件 `approval.instance.status_changed_v4`。
+3. 以应用身份订阅消息事件 `im.message.receive_v1` 和审批实例状态事件 `approval_instance`。
 4. 审批事件仅处理状态为 `APPROVED` 且审批定义代码与部署配置一致的实例。
 5. HTTPS 回调 `/feishu/events` 仅作为兼容回退方案；启用前需设置 Verification Token，第一期不启用 Encrypt Key。
 
