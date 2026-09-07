@@ -25,4 +25,13 @@ describe("BitableRepository", () => {
       expect.objectContaining({ method: "POST" })
     );
   });
+
+  it("reads every page of an active directory", async () => {
+    const request = vi.fn()
+      .mockResolvedValueOnce({ items: [{ record_id: "rec_1", fields: { name: "A" } }], has_more: true, page_token: "next" })
+      .mockResolvedValueOnce({ items: [{ record_id: "rec_2", fields: { name: "B" } }], has_more: false });
+    const repository = new BitableRepository({ request } as never, "base_1", { customers: "tbl_customers" });
+    await expect(repository.list("customers")).resolves.toHaveLength(2);
+    expect(request.mock.calls[1]?.[0]).toContain("page_token=next");
+  });
 });
