@@ -7,7 +7,9 @@ import type { FeishuClient } from "../feishu/client.js";
 import { card, button, note, entryForm, directoryForm, searchForm, type Card } from "../feishu/entry-cards.js";
 
 type Session = { owner: string; kind: "sale" | "purchase" | "customers" | "suppliers"; version: number; expires: number; state: "form" | "review" | "submitted"; values?: Record<string, string>; recordId?: string; query?: string };
-type Job = { owner: string; session: string; version: number; op: string; form: Record<string, unknown>; done: boolean; attempts: number; nextAt: number; result?: Card };
+type Job = { owner: string; session: string; version: number; op: string; form: Record<string, unknown>; done: boolean; dead?: boolean; attempts: number; nextAt: number; createdAt: number; finishedAt?: number; result?: Card };
+const JOB_RETENTION_MS = 7 * 86_400_000;
+const MAX_ATTEMPTS = 8;
 export class CardService {
   private sessions: CardStore<Session>;
   private jobs: CardStore<Job>;
@@ -22,34 +24,44 @@ export class CardService {
   private async send(owner: string, value: Card, uuid: string) {
     await this.client.request("/im/v1/messages?receive_id_type=open_id", { method: "POST", body: JSON.stringify({ receive_id: owner, msg_type: "interactive", content: JSON.stringify(value), uuid }) });
   }
-  async menu(owner: string, key: string) {
+  async menu(owner: string, key: string, requestId: string = randomUUID()) {
     if (key === "finance_directory") {
       const actions = (["customers", "suppliers"] as const).filter(kind => this.allowed(owner, kind)).map(kind => button(kind === "customers" ? "新增客户" : "新增供应商", { op: "open", kind }));
-      await this.send(owner, card("档案维护", actions.length ? actions : [note("当前角色无档案维护权限。")]), randomUUID());
+      await this.send(owner, card("档案维护", actions.length ? actions : [note("当前账号无档案维护权限。")]), requestId.slice(0, 32));
       return;
     }
     const kinds: Record<string, Session["kind"]> = { finance_sale: "sale", finance_purchase: "purchase", customers: "customers", suppliers: "suppliers" };
     const kind = kinds[key];
     if (!kind || !this.allowed(owner, kind)) {
-      await this.send(owner, card("权限提示", [note("请联系财务配置相应业务角色。")]), randomUUID());
+      await this.send(owner, card("权限提示", [note("当前账号不在创始人白名单中。")]), requestId.slice(0, 32));
       return;
     }
-    const id = randomUUID();
+    const id = requestId;
     const session: Session = { owner, kind, version: 0, expires: Date.now() + 86400000, state: "form" };
     this.sessions.put(id, session);
-    await this.send(owner, await this.form(id, session), randomUUID());
+    await this.send(owner, await this.form(id, session), requestId.slice(0, 32));
+  }
+  enqueueMenu(raw: unknown): Record<string, unknown> {
+    const event = raw as { event_id?: string; uuid?: string; timestamp?: number; operator?: { operator_id?: { open_id?: string } }; event_key?: string };
+    const owner = event.operator?.operator_id?.open_id;
+    const key = event.event_key;
+    const identity = event.event_id ?? event.uuid ?? (event.timestamp ? `${owner}:${key}:${event.timestamp}` : undefined);
+    if (!owner || !key || !identity) return { accepted: false };
+    const id = createHash("sha256").update(`menu:${identity}`).digest("hex");
+    if (!this.jobs.get(id)) this.jobs.put(id, { owner, session: "", version: 0, op: `menu:${key}`, form: {}, done: false, attempts: 0, nextAt: 0, createdAt: Date.now() });
+    return { accepted: true };
   }
   private async form(id: string, s: Session): Promise<Card> {
     if (s.kind === "customers" || s.kind === "suppliers") return directoryForm(id, s.version, s.kind);
     const table = s.kind === "sale" ? "customers" : "suppliers";
-    const choices = (await this.repository.list(table)).filter(r => !["inactive", "disabled", "停用"].includes(String(r.fields.status))).map(r => ({ id: String(r.fields.businessId ?? ""), name: String(r.fields.name ?? "") })).filter(r => r.id && r.name && (!s.query || `${r.name} ${r.id}`.toLowerCase().includes(s.query.toLowerCase())));
+    const choices = (await this.repository.list(table)).filter(r => r.fields.status === "active").map(r => ({ id: String(r.fields.businessId ?? ""), name: String(r.fields.name ?? "") })).filter(r => r.id && r.name && (!s.query || `${r.name} ${r.id}`.toLowerCase().includes(s.query.toLowerCase())));
     if (!choices.length && s.query) return searchForm(id, s.version);
     if (!choices.length) return card("请先补建档案", [note("当前没有可用档案，保存档案后请重新打开登记菜单。"), ...(this.allowed(s.owner, table) ? [button("新增档案", { op: "open", kind: table })] : [])]);
     if (choices.length > 100) return searchForm(id, s.version);
     return entryForm(id, s.version, s.kind, choices, s.values);
   }
   enqueue(raw: unknown): Record<string, unknown> {
-    const e = raw as { operator?: { open_id?: string; openId?: string }; action?: { value?: unknown; form_value?: unknown; formValue?: unknown } };
+    const e = raw as { event_id?: string; eventId?: string; token?: string; context?: { open_message_id?: string; openMessageId?: string }; operator?: { open_id?: string; openId?: string }; action?: { value?: unknown; form_value?: unknown; formValue?: unknown } };
     const parseObject = (value: unknown): Record<string, unknown> | undefined => {
       if (typeof value === "string") {
         try { value = JSON.parse(value); } catch { return undefined; }
@@ -60,8 +72,10 @@ export class CardService {
     const v = parseObject(e.action?.value) as { session?: string; version?: number; op?: string; kind?: string } | undefined;
     if (!owner || !v) return { toast: { type: "error", content: "无效操作" } };
     if (v.op === "open" && ["customers", "suppliers"].includes(v.kind ?? "")) {
-      const id = randomUUID();
-      this.jobs.put(id, { owner, session: "", version: 0, op: `open:${v.kind}`, form: {}, done: false, attempts: 0, nextAt: 0 });
+      const identity = e.event_id ?? e.eventId ?? e.token ?? e.context?.open_message_id ?? e.context?.openMessageId;
+      if (!identity) return { toast: { type: "error", content: "缺少事件标识，请重新打开菜单" } };
+      const id = createHash("sha256").update(`open:${owner}:${v.kind}:${identity}`).digest("hex");
+      if (!this.jobs.get(id)) this.jobs.put(id, { owner, session: "", version: 0, op: `open:${v.kind}`, form: {}, done: false, attempts: 0, nextAt: 0, createdAt: Date.now() });
       return { toast: { type: "info", content: "正在打开档案表单" } };
     }
     if (!v.session || !Number.isInteger(v.version) || !["save", "confirm", "edit", "directory", "search"].includes(v.op ?? "")) return { toast: { type: "error", content: "无效操作" } };
@@ -70,26 +84,32 @@ export class CardService {
     if (!s || s.owner !== owner || !this.allowed(owner, s.kind)) return { toast: { type: "error", content: "无权操作此卡片" } };
     if (s.expires < Date.now() || s.version !== v.version) return { toast: { type: "error", content: "卡片已更新或过期，请使用最新卡片" } };
     const id = createHash("sha256").update(`${v.session}:${v.version}:${v.op}`).digest("hex");
-    if (!this.jobs.get(id)) this.jobs.put(id, { owner, session: v.session, version: v.version!, op: v.op!, form: parseObject(e.action?.form_value ?? e.action?.formValue) ?? {}, done: false, attempts: 0, nextAt: 0 });
+    if (!this.jobs.get(id)) this.jobs.put(id, { owner, session: v.session, version: v.version!, op: v.op!, form: parseObject(e.action?.form_value ?? e.action?.formValue) ?? {}, done: false, attempts: 0, nextAt: 0, createdAt: Date.now() });
     return { toast: { type: "info", content: "已收到，请查看机器人回复" } };
   }
-  async drain() {
+  async drain(now = Date.now()) {
     if (this.busy) return;
     this.busy = true;
     try {
+      this.sessions.prune(session => session.expires < now);
+      this.jobs.prune(job => Boolean((job.done || job.dead) && (job.finishedAt ?? job.createdAt ?? now) < now - JOB_RETENTION_MS));
       for (const [id, job] of this.jobs.all()) {
-        if (job.done || job.nextAt > Date.now()) continue;
+        if (job.done || job.dead || job.nextAt > now) continue;
         try {
-          if (job.op.startsWith("open:")) { await this.menu(job.owner, job.op.slice(5)); }
+          if (job.op.startsWith("open:")) { await this.menu(job.owner, job.op.slice(5), id); }
+          else if (job.op.startsWith("menu:")) { await this.menu(job.owner, job.op.slice(5), id); }
           else {
             if (!job.result) { job.result = await this.execute(job); this.jobs.put(id, job); }
             await this.send(job.owner, job.result, id.slice(0, 32));
           }
-          job.done = true;
+          job.done = true; job.finishedAt = now;
         } catch {
           job.attempts++;
-          job.nextAt = Date.now() + Math.min(300000, 1000 * 2 ** Math.min(job.attempts, 8));
-          console.warn(JSON.stringify({ event: "card_job_retry", id, attempts: job.attempts }));
+          job.nextAt = now + Math.min(300000, 1000 * 2 ** Math.min(job.attempts, 8));
+          if (job.attempts >= MAX_ATTEMPTS) {
+            job.dead = true; job.finishedAt = now;
+            console.error(JSON.stringify({ event: "card_job_dead", id, attempts: job.attempts }));
+          } else console.warn(JSON.stringify({ event: "card_job_retry", id, attempts: job.attempts }));
         }
         this.jobs.put(id, job);
       }
@@ -121,7 +141,7 @@ export class CardService {
       let value;
       try { value = validateEntry(s.kind, job.form); } catch { return card("表单校验未通过", [note("请检查日期、金额、税率及必填项，返回原表单重新填写。"), button("重新填写", { session: job.session, version: s.version, op: "edit" })]); }
       const counterparties = await this.repository.list(s.kind === "sale" ? "customers" : "suppliers");
-      if (!counterparties.some(r => r.fields.businessId === value.counterpartyId && !["inactive", "disabled", "停用"].includes(String(r.fields.status)))) return card("档案不可用", [note("请选择有效档案。"), button("返回修改", { session: job.session, version: s.version, op: "edit" })]);
+      if (!counterparties.some(r => r.fields.businessId === value.counterpartyId && r.fields.status === "active")) return card("档案不可用", [note("请选择有效档案。"), button("返回修改", { session: job.session, version: s.version, op: "edit" })]);
       const fields = { businessId, [s.kind === "sale" ? "customerId" : "supplierId"]: value.counterpartyId, [s.kind === "sale" ? "salesOpenId" : "buyerOpenId"]: s.owner, occurredOn: Date.parse(`${value.occurredOn}T00:00:00+08:00`), currency: value.currency, grossAmount: Number(value.grossAmount), taxRate: Number(value.taxRate), ...(value.directCostNet !== undefined ? { directCostNet: Number(value.directCostNet) } : {}), ...(value.dueOn ? { dueOn: Date.parse(`${value.dueOn}T00:00:00+08:00`) } : {}), status: "pending_submitter_confirmation" };
       const recordId = s.recordId ?? await this.repository.findByBusinessId(table, businessId);
       if (recordId) {

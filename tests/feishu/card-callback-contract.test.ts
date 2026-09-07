@@ -1,0 +1,47 @@
+import { expect, it } from "vitest";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import * as lark from "@larksuiteoapi/node-sdk";
+import { CardService } from "../../src/application/card-service.js";
+import { CardStore } from "../../src/application/card-store.js";
+import type { BitableRepository } from "../../src/feishu/bitable-repository.js";
+import type { FeishuClient } from "../../src/feishu/client.js";
+
+it("preserves Feishu v2 card form values through EventDispatcher and returns a toast", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "finance-card-contract-"));
+  const rows = new Map<string, Record<string, unknown>>();
+  const repo = {
+    async list() { return [{ record_id: "customer", fields: { businessId: "CUS-1", name: "Test", status: "active" } }]; },
+    async findByBusinessId() { return undefined; },
+    async create(_table: string, fields: Record<string, unknown>) { rows.set("record", fields); return "record"; },
+    async get() { return rows.get("record")!; },
+    async update() {}
+  } as unknown as BitableRepository;
+  const client = { async request() { return {}; } } as unknown as FeishuClient;
+  try {
+    const service = new CardService(dir, new Set(["ou_founder"]), repo, client);
+    await service.menu("ou_founder", "finance_sale", "contract-session");
+    const session = new CardStore(join(dir, "card-sessions")).all()[0]![0];
+    const dispatcher = new lark.EventDispatcher({ loggerLevel: lark.LoggerLevel.warn }).register({
+      "card.action.trigger": async (event: unknown) => service.enqueue(event)
+    });
+    const response = await dispatcher.invoke({
+      schema: "2.0",
+      header: { event_id: "evt-card-contract", event_type: "card.action.trigger", create_time: "1788720000000", token: "verification-token", app_id: "cli_test", tenant_key: "tenant" },
+      event: {
+        operator: { open_id: "ou_founder", tenant_key: "tenant" },
+        token: "card-callback-token",
+        context: { open_message_id: "om_message", open_chat_id: "oc_chat" },
+        action: {
+          tag: "button",
+          value: { session, version: 0, op: "save" },
+          form_value: { counterpartyId: "CUS-1", occurredOn: "2026-09-06", currency: "CNY", grossAmount: "100", taxPercent: "13", directCostNet: "40" }
+        }
+      }
+    }, { needCheck: false });
+    expect(response).toEqual({ toast: { type: "info", content: "已收到，请查看机器人回复" } });
+    await service.drain();
+    expect(rows.get("record")).toMatchObject({ customerId: "CUS-1", grossAmount: 100, taxRate: 0.13 });
+  } finally { rmSync(dir, { recursive: true }); }
+});

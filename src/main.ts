@@ -51,8 +51,7 @@ const eventDispatcher = new lark.EventDispatcher({
   loggerLevel: lark.LoggerLevel.warn
 }).register({
   "application.bot.menu_v6": async (event) => {
-    const owner = event.operator?.operator_id?.open_id;
-    if (owner && event.event_key) await cardService.menu(owner, event.event_key);
+    cardService.enqueueMenu(event);
   },
   "card.action.trigger": async (event: unknown) => cardService.enqueue(event),
   "im.message.receive_v1": async (event) => {

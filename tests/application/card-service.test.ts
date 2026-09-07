@@ -47,3 +47,64 @@ it("restores queued submissions, checks ownership, and confirms without duplicat
     expect(service.enqueue({ operator: { open_id: "ou_sales" }, action: { value: "not-json" } })).toMatchObject({ toast: { type: "error" } });
   } finally { rmSync(dir, { recursive: true }); }
 });
+
+it("deduplicates menu and directory-open deliveries using stable Feishu event identity", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "finance-menu-"));
+  const sent: Array<Record<string, unknown>> = [];
+  const repo = { async list() { return []; } } as unknown as BitableRepository;
+  const client = { async request(_path: string, init: RequestInit) { sent.push(JSON.parse(String(init.body))); return {}; } } as FeishuClient;
+  try {
+    const service = new CardService(dir, new Set(["ou_founder"]), repo, client);
+    const menu = { event_id: "evt-menu-1", operator: { operator_id: { open_id: "ou_founder" } }, event_key: "finance_sale" };
+    expect(service.enqueueMenu(menu)).toMatchObject({ accepted: true });
+    expect(service.enqueueMenu(menu)).toMatchObject({ accepted: true });
+    await service.drain();
+    expect(sent).toHaveLength(1);
+    expect(new CardStore(join(dir, "card-sessions")).all()).toHaveLength(1);
+
+    const open = { event_id: "evt-card-1", operator: { open_id: "ou_founder" }, action: { value: { op: "open", kind: "customers" } } };
+    service.enqueue(open);
+    service.enqueue(open);
+    await service.drain();
+    expect(sent).toHaveLength(2);
+    expect(new CardStore(join(dir, "card-sessions")).all()).toHaveLength(2);
+  } finally { rmSync(dir, { recursive: true }); }
+});
+
+it("expires sensitive state and dead-letters permanently failing jobs", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "finance-lifecycle-"));
+  const repo = { async list() { return []; } } as unknown as BitableRepository;
+  const client = { async request() { throw new Error("offline"); } } as unknown as FeishuClient;
+  try {
+    const service = new CardService(dir, new Set(["ou_founder"]), repo, client);
+    service.enqueueMenu({ event_id: "evt-fail", operator: { operator_id: { open_id: "ou_founder" } }, event_key: "finance_sale" });
+    for (let attempt = 0; attempt < 10; attempt++) await service.drain(Date.now() + attempt * 600_000);
+    const jobs = new CardStore<Record<string, unknown>>(join(dir, "card-jobs")).all();
+    expect(jobs).toHaveLength(1);
+    expect(jobs[0]![1]).toMatchObject({ attempts: 8, dead: true });
+
+    const old = Date.now() - 8 * 86_400_000;
+    new CardStore(join(dir, "card-sessions")).put("expired", { owner: "ou_founder", kind: "sale", version: 0, expires: old, state: "form" });
+    new CardStore(join(dir, "card-jobs")).put("completed-old", { owner: "ou_founder", session: "", version: 0, op: "menu:finance_sale", form: {}, done: true, dead: false, attempts: 0, nextAt: 0, createdAt: old, finishedAt: old });
+    await service.drain(Date.now());
+    expect(new CardStore(join(dir, "card-sessions")).get("expired")).toBeUndefined();
+    expect(new CardStore(join(dir, "card-jobs")).get("completed-old")).toBeUndefined();
+  } finally { rmSync(dir, { recursive: true }); }
+});
+
+it("offers only counterparties explicitly marked active", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "finance-active-"));
+  const sent: Array<Record<string, unknown>> = [];
+  const repo = { async list() { return [
+    { record_id: "a", fields: { businessId: "CUS-A", name: "Active", status: "active" } },
+    { record_id: "u", fields: { businessId: "CUS-U", name: "Unknown" } }
+  ]; } } as unknown as BitableRepository;
+  const client = { async request(_path: string, init: RequestInit) { sent.push(JSON.parse(String(init.body))); return {}; } } as FeishuClient;
+  try {
+    const service = new CardService(dir, new Set(["ou_founder"]), repo, client);
+    await service.menu("ou_founder", "finance_sale", "active-test");
+    const content = String(sent[0]?.content);
+    expect(content).toContain("CUS-A");
+    expect(content).not.toContain("CUS-U");
+  } finally { rmSync(dir, { recursive: true }); }
+});

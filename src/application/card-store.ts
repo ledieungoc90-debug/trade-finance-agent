@@ -1,4 +1,4 @@
-import { mkdirSync, readFileSync, writeFileSync, renameSync, readdirSync, existsSync } from "node:fs";
+import { mkdirSync, readFileSync, writeFileSync, renameSync, readdirSync, existsSync, unlinkSync } from "node:fs";
 import { join } from "node:path";
 import { randomUUID } from "node:crypto";
 
@@ -23,5 +23,14 @@ export class CardStore<T> {
       const id = name.slice(0, -5);
       return [id, this.get(id)!];
     });
+  }
+  prune(predicate: (value: T, id: string) => boolean): number {
+    let removed = 0;
+    for (const [id, value] of this.all()) {
+      if (!predicate(value, id)) continue;
+      unlinkSync(this.path(id));
+      removed++;
+    }
+    return removed;
   }
 }
