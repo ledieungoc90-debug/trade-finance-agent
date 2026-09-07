@@ -108,3 +108,18 @@ it("offers only counterparties explicitly marked active", async () => {
     expect(content).not.toContain("CUS-U");
   } finally { rmSync(dir, { recursive: true }); }
 });
+
+it("does not roll back a progressed deterministic session when delivery is retried", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "finance-retry-session-"));
+  const repo = { async list() { return [{ record_id: "a", fields: { businessId: "CUS-A", name: "Active", status: "active" } }]; } } as unknown as BitableRepository;
+  const client = { async request() { return {}; } } as unknown as FeishuClient;
+  try {
+    const service = new CardService(dir, new Set(["ou_founder"]), repo, client);
+    await service.menu("ou_founder", "finance_sale", "same-delivery");
+    const sessions = new CardStore<Record<string, unknown>>(join(dir, "card-sessions"));
+    const progressed = { ...sessions.get("same-delivery"), version: 1, state: "review", recordId: "rec-1" };
+    sessions.put("same-delivery", progressed);
+    await service.menu("ou_founder", "finance_sale", "same-delivery");
+    expect(sessions.get("same-delivery")).toMatchObject({ version: 1, state: "review", recordId: "rec-1" });
+  } finally { rmSync(dir, { recursive: true }); }
+});

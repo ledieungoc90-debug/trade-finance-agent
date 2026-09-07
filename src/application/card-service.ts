@@ -37,8 +37,10 @@ export class CardService {
       return;
     }
     const id = requestId;
-    const session: Session = { owner, kind, version: 0, expires: Date.now() + 86400000, state: "form" };
-    this.sessions.put(id, session);
+    const existing = this.sessions.get(id);
+    if (existing && (existing.owner !== owner || existing.kind !== kind)) throw new Error("session identity mismatch");
+    const session: Session = existing ?? { owner, kind, version: 0, expires: Date.now() + 86400000, state: "form" };
+    if (!existing) this.sessions.put(id, session);
     await this.send(owner, await this.form(id, session), requestId.slice(0, 32));
   }
   enqueueMenu(raw: unknown): Record<string, unknown> {
