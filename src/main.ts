@@ -7,12 +7,16 @@ import { createHttpServer } from "./http-server.js";
 import { createEventHandler } from "./server.js";
 import * as lark from "@larksuiteoapi/node-sdk";
 import { exitOnTerminalConnectionError, handleApprovedExpense } from "./feishu/long-connection.js";
+import { CardService } from "./application/card-service.js";
+import { parseFounders } from "./application/card-entry.js";
 
 const config = parseFeishuConfig(process.env);
 const client = new FeishuClient(config);
 const repository = new BitableRepository(client, config.baseAppToken, config.tableIds);
 const approvalApi = new FeishuApprovalApi(client);
 const idempotency = new FileIdempotencyStore(config.idempotencyDirectory);
+const cardService = new CardService(config.idempotencyDirectory, parseFounders(process.env.FINANCE_FOUNDERS_JSON), repository, client);
+setInterval(() => { void cardService.drain().catch(() => console.error(JSON.stringify({ event: "card_worker_error" }))); }, 1000).unref();
 
 const handler = createEventHandler({
   verificationToken: config.verificationToken,
@@ -46,6 +50,11 @@ const eventDispatcher = new lark.EventDispatcher({
   verificationToken: config.verificationToken,
   loggerLevel: lark.LoggerLevel.warn
 }).register({
+  "application.bot.menu_v6": async (event) => {
+    const owner = event.operator?.operator_id?.open_id;
+    if (owner && event.event_key) await cardService.menu(owner, event.event_key);
+  },
+  "card.action.trigger": async (event: unknown) => cardService.enqueue(event),
   "im.message.receive_v1": async (event) => {
     await handler({
       token: config.verificationToken,

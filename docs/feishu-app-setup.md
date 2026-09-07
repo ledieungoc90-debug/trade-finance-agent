@@ -57,6 +57,7 @@ FEISHU_APP_SECRET=仅保存在部署环境
 FEISHU_VERIFICATION_TOKEN=仅保存在部署环境
 FEISHU_BASE_APP_TOKEN=财务多维表格的 App Token
 FEISHU_EXPENSE_APPROVAL_CODE=指定报销审批定义代码
+FINANCE_FOUNDERS_JSON=["两位创始人的飞书 open_id"]
 FINANCE_IDEMPOTENCY_DIR=Hermes 单实例可持久化目录
 FEISHU_TABLE_IDS_JSON={"customers":"tbl_x","suppliers":"tbl_x","sales":"tbl_x","purchases":"tbl_x","expenses":"tbl_x","transactions":"tbl_x","allocations":"tbl_x","fxRates":"tbl_x","audit":"tbl_x"}
 ```

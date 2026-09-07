@@ -4,6 +4,29 @@ import type { FinanceTable } from "./table-map.js";
 type TableIds = Partial<Record<FinanceTable, string>>;
 
 export class BitableRepository {
+  async list(table: FinanceTable): Promise<Array<{ record_id: string; fields: Record<string, unknown> }>> {
+    const records: Array<{ record_id: string; fields: Record<string, unknown> }> = [];
+    let pageToken = "";
+    const seen = new Set<string>();
+    do {
+      const data = await this.client.request<{ items?: typeof records; has_more?: boolean; page_token?: string }>(
+        `/bitable/v1/apps/${this.appToken}/tables/${this.tableId(table)}/records?page_size=500${pageToken ? `&page_token=${encodeURIComponent(pageToken)}` : ""}`
+      );
+      records.push(...(data.items ?? []));
+      if (!data.has_more) break;
+      if (!data.page_token || seen.has(data.page_token)) throw new Error("invalid pagination");
+      pageToken = data.page_token;
+      seen.add(pageToken);
+    } while (true);
+    return records;
+  }
+
+  async get(table: FinanceTable, recordId: string): Promise<Record<string, unknown>> {
+    const data = await this.client.request<{ record: { fields: Record<string, unknown> } }>(
+      `/bitable/v1/apps/${this.appToken}/tables/${this.tableId(table)}/records/${encodeURIComponent(recordId)}`
+    );
+    return data.record.fields;
+  }
   constructor(
     private readonly client: FeishuClient,
     private readonly appToken: string,
@@ -40,7 +63,7 @@ export class BitableRepository {
     businessId: string
   ): Promise<string | undefined> {
     const filter = encodeURIComponent(
-      `CurrentValue.[businessId] = "${businessId}"`
+      `CurrentValue.[businessId] = ${JSON.stringify(businessId)}`
     );
     const data = await this.client.request<{
       items?: Array<{ record_id: string }>;
