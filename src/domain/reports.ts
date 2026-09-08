@@ -2,7 +2,7 @@ import { Decimal } from "decimal.js";
 import { ageBucket, calculateSettlement, periodOf, type SettlementStatus } from "./settlement.js";
 
 export type ReportFields = Record<string, unknown>;
-type ReportRow = { businessId: string; status: string; grossAmount: string | number; [key: string]: unknown };
+type ReportRow = { businessId: string; status: string; grossAmount?: string | number; [key: string]: unknown };
 export type ReceivableRow = { businessId: string; customerId: string; originalAmount: string; settledAmount: string; balance: string; status: SettlementStatus; age: string; dueOn?: number };
 export type PayableRow = { businessId: string; supplierId: string; originalAmount: string; settledAmount: string; balance: string; status: SettlementStatus; age: string; dueOn?: number };
 type ProfitRow = { period: string; revenue: string; directCost: string; expense: string; profit: string; margin: string };
@@ -53,7 +53,7 @@ export function buildProfitRows(sales: ReportRow[], expenses: ReportRow[]): { mo
     add(monthly, period.month, values);
     add(quarterly, period.quarter, values);
   };
-  sales.filter(row => row.status === "approved").forEach(row => addPeriod(row.occurredOn, { revenue: row.grossAmount, directCost: row.directCostNet ?? "0" }));
-  expenses.filter(row => row.status === "approved").forEach(row => addPeriod(row.occurredOn, { expense: row.grossAmount }));
+  sales.filter(row => row.status === "approved").forEach(row => addPeriod(row.occurredOn, { revenue: toAmount(row.grossAmount), directCost: String(row.directCostNet ?? "0") }));
+  expenses.filter(row => row.status === "approved").forEach(row => addPeriod(row.occurredOn, { expense: toAmount(row.grossAmount) }));
   return { monthly: render(monthly), quarterly: render(quarterly) };
 }
