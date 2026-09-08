@@ -6,6 +6,7 @@ function repoFixture() {
     sales: new Map([["sale-1", { businessId: "SALE-1", customerId: "CUS-1", grossAmount: "100", receivedAmount: "0", occurredOn: Date.parse("2026-09-01T00:00:00+08:00"), status: "approved" }]]),
     purchases: new Map(),
     expenses: new Map([["expense-1", { businessId: "EXP-1", grossAmount: "10", occurredOn: Date.parse("2026-09-02T00:00:00+08:00"), status: "approved" }]]),
+    allocations: new Map(),
     receivables: new Map(),
     payables: new Map(),
     profitSummary: new Map()
@@ -45,6 +46,23 @@ it("does not double-apply a settlement when summary sync is retried", async () =
   await service.settleSale("founder", "sale-1", "40", 1_000, "settlement-job-1");
   expect(repo.records.sales!.get("sale-1")).toMatchObject({ receivedAmount: "40.00", lastSettlementId: "settlement-job-1" });
   expect(repo.creates.filter(item => item.table === "receivables")).toHaveLength(1);
+});
+
+it("recovers an older settlement after a later settlement succeeds", async () => {
+  const repo = repoFixture();
+  let failOnce = true;
+  const findByBusinessId = repo.findByBusinessId;
+  repo.findByBusinessId = async (...args: Parameters<typeof findByBusinessId>) => {
+    if (failOnce && args[0] === "receivables") { failOnce = false; throw new Error("summary unavailable"); }
+    return findByBusinessId(...args);
+  };
+  const service = new ReportService(repo, new Set(["founder"]));
+  await expect(service.settleSale("founder", "sale-1", "40", 1_000, "settlement-job-a")).rejects.toThrow("summary unavailable");
+  await service.settleSale("founder", "sale-1", "10", 2_000, "settlement-job-b");
+  await service.settleSale("founder", "sale-1", "40", 3_000, "settlement-job-a");
+  expect(repo.records.sales!.get("sale-1")).toMatchObject({ receivedAmount: "50.00" });
+  expect(repo.records.allocations).toBeDefined();
+  expect([...repo.records.allocations!.values()].filter(row => row.status === "applied")).toHaveLength(2);
 });
 
 it("rejects negative, excessive, and non-approved settlement", async () => {

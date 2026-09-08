@@ -50,13 +50,14 @@
 11. `payables`：应付汇总
 12. `profitSummary`：利润汇总
 
-字段名必须与 `src/feishu/table-map.ts` 保持一致。销售表还需增加 `receivedAmount`、`receivableBalance`、`collectionStatus`、`lastReceivedOn`、`lastSettlementId`；采购表增加 `paidAmount`、`payableBalance`、`paymentStatus`、`lastPaidOn`、`lastSettlementId`。`lastSettlementId` 用于服务重试时识别已经成功写入的同一笔结算。
+字段名必须与 `src/feishu/table-map.ts` 保持一致。销售表还需增加 `receivedAmount`、`receivableBalance`、`collectionStatus`、`lastReceivedOn`、`lastSettlementId`；采购表增加 `paidAmount`、`payableBalance`、`paymentStatus`、`lastPaidOn`、`lastSettlementId`。`lastSettlementId` 用于快速识别最近结算；每笔结算的完整重试凭据保存在 `allocations` 表的 `businessId=SETTLEMENT-{操作编号}` 记录中。
 
 报表阶段三张汇总表字段：
 
 - `receivables`：`businessId`、`sourceBusinessId`、`customerId`、`originalAmount`、`settledAmount`、`balance`、`dueOn`、`age`、`status`、`updatedAt`
 - `payables`：`businessId`、`sourceBusinessId`、`supplierId`、`originalAmount`、`settledAmount`、`balance`、`dueOn`、`age`、`status`、`updatedAt`
 - `profitSummary`：`businessId`、`periodType`、`period`、`revenue`、`directCost`、`expense`、`profit`、`margin`、`updatedAt`
+- `allocations` 需支持结算流水字段 `previousAmount`、`nextAmount`、`createdAt`、`appliedAt`。
 
 表格创建后，将前九张业务表的逻辑表名和真实 Table ID 组成 JSON，写入 `FEISHU_TABLE_IDS_JSON`；将三张报表表的 Table ID 组成 JSON，写入 `FINANCE_REPORT_TABLE_IDS_JSON`。未配置后者时，登记和审核仍可用，但“刷新报表”会返回未配置提示。
 

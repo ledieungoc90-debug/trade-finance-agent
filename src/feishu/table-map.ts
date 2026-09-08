@@ -5,7 +5,7 @@ export const TABLE_DEFINITIONS = {
   purchases: ["businessId", "supplierId", "buyerOpenId", "occurredOn", "currency", "grossAmount", "taxRate", "dueOn", "paidAmount", "payableBalance", "paymentStatus", "lastPaidOn", "lastSettlementId", "status"],
   expenses: ["businessId", "applicantOpenId", "occurredOn", "category", "currency", "grossAmount", "approvalInstanceId", "status"],
   transactions: ["businessId", "source", "accountId", "occurredAt", "currency", "amount", "counterparty", "summary", "fingerprint", "status"],
-  allocations: ["businessId", "transactionId", "targetType", "targetId", "amount", "differenceType", "status"],
+  allocations: ["businessId", "transactionId", "targetType", "targetId", "amount", "previousAmount", "nextAmount", "differenceType", "status", "createdAt", "appliedAt"],
   fxRates: ["businessId", "rateDate", "currency", "rateToCny", "rateType", "status"],
   audit: ["businessId", "recordId", "field", "oldValue", "newValue", "actorOpenId", "reason", "occurredAt"],
   receivables: ["businessId", "sourceBusinessId", "customerId", "originalAmount", "settledAmount", "balance", "dueOn", "age", "status", "updatedAt"],

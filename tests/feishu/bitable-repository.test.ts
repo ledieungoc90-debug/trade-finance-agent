@@ -12,6 +12,7 @@ describe("BitableRepository", () => {
     expect(TABLE_DEFINITIONS.sales).toContain("lastSettlementId");
     expect(TABLE_DEFINITIONS.purchases).toContain("paidAmount");
     expect(TABLE_DEFINITIONS.purchases).toContain("lastSettlementId");
+    expect(TABLE_DEFINITIONS.allocations).toContain("nextAmount");
     expect(TABLE_DEFINITIONS.receivables).toContain("updatedAt");
     expect(TABLE_DEFINITIONS.payables).toContain("updatedAt");
     expect(TABLE_DEFINITIONS.profitSummary).toContain("updatedAt");

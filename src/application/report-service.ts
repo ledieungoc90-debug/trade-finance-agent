@@ -29,17 +29,31 @@ export class ReportService {
     this.requireFounder(owner);
     const current = await this.repository.get(table, recordId);
     if (!['approved', 'partially_settled', 'settled'].includes(String(current.status))) throw new Error("approved record required");
-    if (operationId && current.lastSettlementId === operationId) {
-      const existing = { ...current, businessId: String(current.businessId ?? "-"), status: String(current.status ?? "") };
-      if (table === "sales") await this.upsertReceivable(buildReceivableRows([existing], asOf)[0], asOf);
-      else await this.upsertPayable(buildPayableRows([existing], asOf)[0], asOf);
-      return;
+    const ledgerBusinessId = operationId ? `SETTLEMENT-${operationId}` : undefined;
+    let ledgerRecordId: string | undefined;
+    if (ledgerBusinessId) {
+      ledgerRecordId = await this.repository.findByBusinessId("allocations", ledgerBusinessId);
+      if (ledgerRecordId) {
+        const ledger = await this.repository.get("allocations", ledgerRecordId);
+        const expectedNext = new Decimal(String(ledger.nextAmount ?? "0"));
+        if (ledger.status === "applied" || new Decimal(String(current[totalField] ?? "0")).gte(expectedNext)) {
+          if (ledger.status !== "applied") await this.repository.update("allocations", ledgerRecordId, { status: "applied", appliedAt: asOf });
+          const existing = { ...current, businessId: String(current.businessId ?? "-"), status: String(current.status ?? "") };
+          if (table === "sales") await this.upsertReceivable(buildReceivableRows([existing], asOf)[0], asOf);
+          else await this.upsertPayable(buildPayableRows([existing], asOf)[0], asOf);
+          return;
+        }
+      }
     }
     const previous = new Decimal(String(current[totalField] ?? "0"));
     const next = previous.plus(amount);
     const settlement = calculateSettlement(String(current.grossAmount ?? "0"), next.toString());
+    if (ledgerBusinessId && !ledgerRecordId) {
+      ledgerRecordId = await this.repository.create("allocations", { businessId: ledgerBusinessId, transactionId: operationId, targetType: table, targetId: recordId, amount, previousAmount: previous.toFixed(2), nextAmount: next.toFixed(2), status: "pending", createdAt: asOf });
+    }
     const updated: Record<string, unknown> = { ...current, [totalField]: next.toFixed(2), [balanceField]: settlement.balance, [statusField]: settlement.status === "approved" ? "unsettled" : settlement.status, [dateField]: asOf, ...(operationId ? { lastSettlementId: operationId } : {}) };
     await this.repository.update(table, recordId, { [totalField]: next.toFixed(2), [balanceField]: settlement.balance, [statusField]: settlement.status === "approved" ? "unsettled" : settlement.status, [dateField]: asOf, ...(operationId ? { lastSettlementId: operationId } : {}) });
+    if (ledgerRecordId) await this.repository.update("allocations", ledgerRecordId, { status: "applied", appliedAt: asOf });
     if (table === "sales") await this.upsertReceivable(buildReceivableRows([{ ...updated, businessId: String(updated.businessId ?? "-"), status: String(updated.status ?? "") }], asOf)[0], asOf);
     else await this.upsertPayable(buildPayableRows([{ ...updated, businessId: String(updated.businessId ?? "-"), status: String(updated.status ?? "") }], asOf)[0], asOf);
   }
