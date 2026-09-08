@@ -35,7 +35,7 @@
 
 ## 4. 创建多维表格
 
-创建一个财务专用多维表格，包含以下九张表：
+创建一个财务专用多维表格，包含以下十二张表：
 
 1. `customers`：客户档案
 2. `suppliers`：供应商档案
@@ -46,8 +46,19 @@
 7. `allocations`：收付款核销
 8. `fxRates`：汇率
 9. `audit`：关账与审计
+10. `receivables`：应收汇总
+11. `payables`：应付汇总
+12. `profitSummary`：利润汇总
 
-字段名必须与 `src/feishu/table-map.ts` 保持一致。表格创建后，将逻辑表名和真实 Table ID 组成 JSON，写入 `FEISHU_TABLE_IDS_JSON`。
+字段名必须与 `src/feishu/table-map.ts` 保持一致。销售表还需增加 `receivedAmount`、`receivableBalance`、`collectionStatus`、`lastReceivedOn`；采购表增加 `paidAmount`、`payableBalance`、`paymentStatus`、`lastPaidOn`。
+
+报表阶段三张汇总表字段：
+
+- `receivables`：`businessId`、`sourceBusinessId`、`customerId`、`originalAmount`、`settledAmount`、`balance`、`dueOn`、`age`、`status`、`updatedAt`
+- `payables`：`businessId`、`sourceBusinessId`、`supplierId`、`originalAmount`、`settledAmount`、`balance`、`dueOn`、`age`、`status`、`updatedAt`
+- `profitSummary`：`businessId`、`periodType`、`period`、`revenue`、`directCost`、`expense`、`profit`、`margin`、`updatedAt`
+
+表格创建后，将前九张业务表的逻辑表名和真实 Table ID 组成 JSON，写入 `FEISHU_TABLE_IDS_JSON`；将三张报表表的 Table ID 组成 JSON，写入 `FINANCE_REPORT_TABLE_IDS_JSON`。未配置后者时，登记和审核仍可用，但“刷新报表”会返回未配置提示。
 
 ## 5. 部署环境变量
 
@@ -60,6 +71,7 @@ FEISHU_EXPENSE_APPROVAL_CODE=指定报销审批定义代码
 FINANCE_FOUNDERS_JSON=["两位创始人的飞书 open_id"]
 FINANCE_IDEMPOTENCY_DIR=Hermes 单实例可持久化目录
 FEISHU_TABLE_IDS_JSON={"customers":"tbl_x","suppliers":"tbl_x","sales":"tbl_x","purchases":"tbl_x","expenses":"tbl_x","transactions":"tbl_x","allocations":"tbl_x","fxRates":"tbl_x","audit":"tbl_x"}
+FINANCE_REPORT_TABLE_IDS_JSON={"receivables":"tbl_x","payables":"tbl_x","profitSummary":"tbl_x"}
 ```
 
 ## 6. 报销审批表单

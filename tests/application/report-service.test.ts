@@ -48,7 +48,7 @@ it("refreshes only approved source rows and idempotently upserts summaries", asy
   await service.refresh( Date.parse("2026-09-08T00:00:00+08:00") );
   expect(repo.creates.filter(item => item.table === "receivables")).toHaveLength(1);
   expect(repo.creates.filter(item => item.table === "profitSummary")).toHaveLength(2);
-  expect(repo.records.receivables!.get("receivables-1")).toMatchObject({ businessId: "AR-SALE-1", sourceBusinessId: "SALE-1", balance: "100.00" });
+  expect(repo.records.receivables!.get("receivables-1")).toMatchObject({ businessId: "AR-SALE-1", sourceBusinessId: "SALE-1", balance: "100.00", updatedAt: Date.parse("2026-09-08T00:00:00+08:00") });
   const monthly = [...repo.records.profitSummary!.values()].find(row => row.businessId === "PROFIT-month-2026-09");
-  expect(monthly).toMatchObject({ businessId: "PROFIT-month-2026-09", periodType: "month", profit: "90.00" });
+  expect(monthly).toMatchObject({ businessId: "PROFIT-month-2026-09", periodType: "month", profit: "90.00", updatedAt: Date.parse("2026-09-08T00:00:00+08:00") });
 });

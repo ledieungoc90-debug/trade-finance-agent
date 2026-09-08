@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { CardService } from "../../src/application/card-service.js";
 import { CardStore } from "../../src/application/card-store.js";
+import { ReportService } from "../../src/application/report-service.js";
 import type { BitableRepository } from "../../src/feishu/bitable-repository.js";
 import type { FeishuClient } from "../../src/feishu/client.js";
 
@@ -193,5 +194,36 @@ it("lets a founder reject a pending purchase", async () => {
     service.enqueue({ event_id: "evt-reject", operator: { open_id: "ou_founder" }, action: { value: { op: "review_reject", session, version: 0 } } });
     await service.drain();
     expect(record.status).toBe("rejected");
+  } finally { rmSync(dir, { recursive: true }); }
+});
+
+it("lets a founder register a partial collection from the finance menu", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "finance-settlement-card-"));
+  const records: Record<string, Map<string, Record<string, unknown>>> = {
+    sales: new Map([["sale", { businessId: "SALE-SETTLE", customerId: "CUS-1", occurredOn: Date.now(), currency: "CNY", grossAmount: "100", receivedAmount: "0", status: "approved" }]]),
+    purchases: new Map(), expenses: new Map(), receivables: new Map(), payables: new Map(), profitSummary: new Map()
+  };
+  const tableRecords = (table: string) => records[table] ?? (records[table] = new Map());
+  const repo = {
+    async list(table: string) { return [...(records[table] ?? new Map()).entries()].map(([record_id, fields]) => ({ record_id, fields })); },
+    async get(table: string, id: string) { return tableRecords(table).get(id)!; },
+    async update(table: string, id: string, fields: Record<string, unknown>) { Object.assign(tableRecords(table).get(id)!, fields); },
+    async findByBusinessId(table: string, businessId: string) { return [...(records[table] ?? new Map()).entries()].find(([, fields]) => fields.businessId === businessId)?.[0]; },
+    async create(table: string, fields: Record<string, unknown>) { const map = tableRecords(table); const id = `${table}-${map.size + 1}`; map.set(id, fields); return id; }
+  } as unknown as BitableRepository;
+  const sent: Array<Record<string, unknown>> = [];
+  const client = { async request(_path: string, init: RequestInit) { sent.push(JSON.parse(String(init.body))); return {}; } } as FeishuClient;
+  try {
+    const reports = new ReportService(repo, new Set(["ou_founder"]));
+    const service = new CardService(dir, new Set(["ou_founder"]), repo, client, reports);
+    service.enqueue({ event_id: "evt-settlement-list", operator: { open_id: "ou_founder" }, action: { value: { op: "settlement_list", table: "sales" } } });
+    await service.drain();
+    expect(String(sent.at(-1)?.content)).toContain("SALE-SETTLE");
+    service.enqueue({ event_id: "evt-settlement-open", operator: { open_id: "ou_founder" }, action: { value: { op: "settlement_open", table: "sales", recordId: "sale" } } });
+    await service.drain();
+    const session = new CardStore<Record<string, unknown>>(join(dir, "card-sessions")).all().find(([, value]) => value.kind === "settlement-sale")![0];
+    service.enqueue({ event_id: "evt-settlement-save", operator: { open_id: "ou_founder" }, action: { value: { op: "settlement_save", session, version: 0 }, form_value: { amount: "40" } } });
+    await service.drain();
+    expect(records.sales?.get("sale")).toMatchObject({ receivedAmount: "40.00", receivableBalance: "60.00", collectionStatus: "partially_settled" });
   } finally { rmSync(dir, { recursive: true }); }
 });

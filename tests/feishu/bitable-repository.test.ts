@@ -8,6 +8,11 @@ describe("BitableRepository", () => {
       "customers", "suppliers", "sales", "purchases", "expenses",
       "transactions", "allocations", "fxRates", "audit", "receivables", "payables", "profitSummary"
     ]);
+    expect(TABLE_DEFINITIONS.sales).toContain("receivedAmount");
+    expect(TABLE_DEFINITIONS.purchases).toContain("paidAmount");
+    expect(TABLE_DEFINITIONS.receivables).toContain("updatedAt");
+    expect(TABLE_DEFINITIONS.payables).toContain("updatedAt");
+    expect(TABLE_DEFINITIONS.profitSummary).toContain("updatedAt");
   });
 
   it("creates a record with the business id", async () => {
