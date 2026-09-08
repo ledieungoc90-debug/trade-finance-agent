@@ -158,7 +158,10 @@ it("lists pending records and lets a founder approve exactly once", async () => 
 
     service.enqueue({ event_id: "evt-open", operator: { open_id: "ou_founder" }, action: { value: { op: "review_open", table: "sales", recordId: "rec-sale" } } });
     await service.drain();
-    expect(String(sent.at(-1)?.content)).toContain("确认入账");
+    const detail = String(sent.at(-1)?.content);
+    expect(detail).toContain("确认入账");
+    expect(detail).toContain("税率：13%");
+    expect(detail).not.toContain("税率：0.13");
     const reviewSession = new CardStore<Record<string, unknown>>(join(dir, "card-sessions")).all().find(([, value]) => value.kind === "review-sale")![0];
     const approve = { event_id: "evt-approve", operator: { open_id: "ou_founder" }, action: { value: { op: "review_approve", session: reviewSession, version: 0 } } };
     expect(service.enqueue({ ...approve, operator: { open_id: "ou_other" } })).toMatchObject({ toast: { type: "error" } });

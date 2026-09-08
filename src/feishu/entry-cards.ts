@@ -1,3 +1,5 @@
+import { Decimal } from "decimal.js";
+
 export type Card = Record<string, unknown>;
 export const plain = (content: string) => ({ tag: "plain_text", content });
 export const button = (text: string, value: Record<string, unknown>, submit = false) => ({
@@ -37,6 +39,11 @@ type ReviewRow = { table: "sales" | "purchases"; recordId: string; businessId: s
 const displayDate = (value: unknown) => typeof value === "number" && Number.isFinite(value)
   ? new Intl.DateTimeFormat("zh-CN", { timeZone: "Asia/Shanghai" }).format(new Date(value))
   : "-";
+const displayTaxRate = (value: unknown) => {
+  if (value === undefined || value === null || value === "") return "-";
+  try { return `${new Decimal(String(value)).mul(100).toFixed()}%`; }
+  catch { return "-"; }
+};
 export function reviewListCard(rows: ReviewRow[]): Card {
   if (!rows.length) return card("待审核单据", [note("当前没有待审核单据。")]);
   return card("待审核单据", rows.map(row => ({
@@ -51,7 +58,7 @@ export function reviewDetailCard(session: string, version: number, table: "sales
     `往来单位：${String(fields[table === "sales" ? "customerId" : "supplierId"] ?? "-")}`,
     `发生日期：${displayDate(fields.occurredOn)}`,
     `金额：${String(fields.currency ?? "-")} ${String(fields.grossAmount ?? "-")}`,
-    `税率：${String(fields.taxRate ?? "-")}`,
+    `税率：${displayTaxRate(fields.taxRate)}`,
     ...(table === "sales" ? [`直接成本：${String(fields.directCostNet ?? "-")}`] : []),
     `到期日：${displayDate(fields.dueOn)}`
   ];

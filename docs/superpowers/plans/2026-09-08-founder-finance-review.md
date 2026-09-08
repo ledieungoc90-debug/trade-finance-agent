@@ -163,4 +163,3 @@ Rename the third bot menu from “档案维护” to “财务操作” while pr
 - [ ] **Step 6: Perform real end-to-end verification**
 
 Verify container health and long connection, open “财务操作”, list the existing pending sale, view its details, click a chosen decision, then query Base to confirm exactly one record has the expected new status. Do not claim completion without this evidence.
-
