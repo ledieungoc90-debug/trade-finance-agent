@@ -64,3 +64,21 @@ export function reviewDetailCard(session: string, version: number, table: "sales
   ];
   return card(table === "sales" ? "销售审核" : "采购审核", [note(lines.join("\n")), button("确认入账", { session, version, op: "review_approve" }), button("退回修改", { session, version, op: "review_reject" })]);
 }
+
+type SettlementRow = { table: "sales" | "purchases"; recordId: string; businessId: string; currency: unknown; balance: unknown };
+export function settlementListCard(rows: SettlementRow[]): Card {
+  if (!rows.length) return card("待结算业务", [note("当前没有可结算业务。")]);
+  return card("待结算业务", rows.map(row => ({
+    tag: "div",
+    text: plain(`${row.table === "sales" ? "收款" : "付款"}｜${row.businessId}\n${String(row.currency ?? "-")} 待结算 ${String(row.balance ?? "-")}`),
+    extra: button(row.table === "sales" ? "登记收款" : "登记付款", { op: "settlement_open", table: row.table, recordId: row.recordId })
+  })));
+}
+export function settlementForm(session: string, version: number, table: "sales" | "purchases", fields: Record<string, unknown>): Card {
+  const label = table === "sales" ? "本次收款金额" : "本次付款金额";
+  return card(table === "sales" ? "登记收款" : "登记付款", [
+    note(`业务编号：${String(fields.businessId ?? "-")}\n币种：${String(fields.currency ?? "-")}\n可结算余额：${String(fields.balance ?? fields.grossAmount ?? "-")}`),
+    { tag: "form", name: "settlement", elements: [input("amount", label), button("提交结算", { session, version, op: "settlement_save" }, true)] }
+  ]);
+}
+export function reportRefreshCard(): Card { return card("报表刷新", [note("应收、应付及月度/季度利润汇总已刷新。")]); }

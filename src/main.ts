@@ -9,13 +9,16 @@ import * as lark from "@larksuiteoapi/node-sdk";
 import { exitOnTerminalConnectionError, handleApprovedExpense } from "./feishu/long-connection.js";
 import { CardService } from "./application/card-service.js";
 import { parseFounders } from "./application/card-entry.js";
+import { ReportService } from "./application/report-service.js";
 
 const config = parseFeishuConfig(process.env);
 const client = new FeishuClient(config);
-const repository = new BitableRepository(client, config.baseAppToken, config.tableIds);
+const repository = new BitableRepository(client, config.baseAppToken, { ...config.tableIds, ...(config.reportTableIds ?? {}) });
 const approvalApi = new FeishuApprovalApi(client);
 const idempotency = new FileIdempotencyStore(config.idempotencyDirectory);
-const cardService = new CardService(config.idempotencyDirectory, parseFounders(process.env.FINANCE_FOUNDERS_JSON), repository, client);
+const founders = parseFounders(process.env.FINANCE_FOUNDERS_JSON);
+const reportService = config.reportTableIds ? new ReportService(repository, founders) : undefined;
+const cardService = new CardService(config.idempotencyDirectory, founders, repository, client, reportService);
 setInterval(() => { void cardService.drain().catch(() => console.error(JSON.stringify({ event: "card_worker_error" }))); }, 1000).unref();
 
 const handler = createEventHandler({

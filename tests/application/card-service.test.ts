@@ -148,6 +148,9 @@ it("lists pending records and lets a founder approve exactly once", async () => 
     const service = new CardService(dir, new Set(["ou_founder"]), repo, client);
     await service.menu("ou_founder", "finance_directory", "directory-menu");
     expect(String(sent.at(-1)?.content)).toContain("待审核单据");
+    expect(String(sent.at(-1)?.content)).toContain("登记收款");
+    expect(String(sent.at(-1)?.content)).toContain("登记付款");
+    expect(String(sent.at(-1)?.content)).toContain("刷新报表");
 
     service.enqueue({ event_id: "evt-list", operator: { open_id: "ou_founder" }, action: { value: { op: "review_list" } } });
     await service.drain();

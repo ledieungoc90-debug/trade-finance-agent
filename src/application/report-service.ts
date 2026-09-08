@@ -1,0 +1,65 @@
+import { Decimal } from "decimal.js";
+import { buildPayableRows, buildProfitRows, buildReceivableRows, type PayableRow, type ReceivableRow } from "../domain/reports.js";
+import { calculateSettlement } from "../domain/settlement.js";
+import type { FinanceTable } from "../feishu/table-map.js";
+
+type StoredRow = { record_id: string; fields: Record<string, unknown> };
+export interface ReportRepository {
+  list(table: FinanceTable): Promise<StoredRow[]>;
+  get(table: FinanceTable, recordId: string): Promise<Record<string, unknown>>;
+  update(table: FinanceTable, recordId: string, fields: Record<string, unknown>): Promise<void>;
+  findByBusinessId(table: FinanceTable, businessId: string): Promise<string | undefined>;
+  create(table: FinanceTable, fields: Record<string, unknown>): Promise<string>;
+}
+
+export class ReportService {
+  constructor(private readonly repository: ReportRepository, private readonly founders: Set<string>) {}
+
+  private requireFounder(owner: string) { if (!this.founders.has(owner)) throw new Error("founder required"); }
+
+  async settleSale(owner: string, recordId: string, amount: string, asOf = Date.now()): Promise<void> {
+    await this.settle(owner, "sales", recordId, amount, "receivedAmount", "receivableBalance", "collectionStatus", "lastReceivedOn", asOf);
+  }
+
+  async settlePurchase(owner: string, recordId: string, amount: string, asOf = Date.now()): Promise<void> {
+    await this.settle(owner, "purchases", recordId, amount, "paidAmount", "payableBalance", "paymentStatus", "lastPaidOn", asOf);
+  }
+
+  private async settle(owner: string, table: "sales" | "purchases", recordId: string, amount: string, totalField: string, balanceField: string, statusField: string, dateField: string, asOf: number) {
+    this.requireFounder(owner);
+    const current = await this.repository.get(table, recordId);
+    if (!['approved', 'partially_settled', 'settled'].includes(String(current.status))) throw new Error("approved record required");
+    const previous = new Decimal(String(current[totalField] ?? "0"));
+    const next = previous.plus(amount);
+    const settlement = calculateSettlement(String(current.grossAmount ?? "0"), next.toString());
+    await this.repository.update(table, recordId, { [totalField]: next.toFixed(2), [balanceField]: settlement.balance, [statusField]: settlement.status === "approved" ? "unsettled" : settlement.status, [dateField]: asOf });
+    const updated = { ...current, [totalField]: next.toFixed(2), [balanceField]: settlement.balance, [statusField]: settlement.status === "approved" ? "unsettled" : settlement.status, [dateField]: asOf };
+    if (table === "sales") await this.upsertReceivable(buildReceivableRows([{ ...updated, businessId: String(updated.businessId ?? "-"), status: String(updated.status ?? "") }], asOf)[0]);
+    else await this.upsertPayable(buildPayableRows([{ ...updated, businessId: String(updated.businessId ?? "-"), status: String(updated.status ?? "") }], asOf)[0]);
+  }
+
+  async refresh(asOf = Date.now()): Promise<void> {
+    const [sales, purchases, expenses] = await Promise.all([this.repository.list("sales"), this.repository.list("purchases"), this.repository.list("expenses")]);
+    for (const row of buildReceivableRows(sales.map(item => ({ ...item.fields, businessId: String(item.fields.businessId ?? "-"), status: String(item.fields.status ?? "") })), asOf)) await this.upsertReceivable(row);
+    for (const row of buildPayableRows(purchases.map(item => ({ ...item.fields, businessId: String(item.fields.businessId ?? "-"), status: String(item.fields.status ?? "") })), asOf)) await this.upsertPayable(row);
+    const profit = buildProfitRows(sales.map(item => ({ ...item.fields, businessId: String(item.fields.businessId ?? "-"), status: String(item.fields.status ?? "") })), expenses.map(item => ({ ...item.fields, businessId: String(item.fields.businessId ?? "-"), status: String(item.fields.status ?? "") })));
+    for (const row of profit.monthly) await this.upsert("profitSummary", { businessId: `PROFIT-month-${row.period}`, periodType: "month", period: row.period, revenue: row.revenue, directCost: row.directCost, expense: row.expense, profit: row.profit, margin: row.margin });
+    for (const row of profit.quarterly) await this.upsert("profitSummary", { businessId: `PROFIT-quarter-${row.period}`, periodType: "quarter", period: row.period, revenue: row.revenue, directCost: row.directCost, expense: row.expense, profit: row.profit, margin: row.margin });
+  }
+
+  private async upsertReceivable(row: ReceivableRow | undefined) {
+    if (!row) return;
+    await this.upsert("receivables", { businessId: `AR-${row.businessId}`, sourceBusinessId: row.businessId, customerId: row.customerId, originalAmount: row.originalAmount, settledAmount: row.settledAmount, balance: row.balance, age: row.age, status: row.status, ...(row.dueOn === undefined ? {} : { dueOn: row.dueOn }) });
+  }
+
+  private async upsertPayable(row: PayableRow | undefined) {
+    if (!row) return;
+    await this.upsert("payables", { businessId: `AP-${row.businessId}`, sourceBusinessId: row.businessId, supplierId: row.supplierId, originalAmount: row.originalAmount, settledAmount: row.settledAmount, balance: row.balance, age: row.age, status: row.status, ...(row.dueOn === undefined ? {} : { dueOn: row.dueOn }) });
+  }
+
+  private async upsert(table: FinanceTable, fields: Record<string, unknown>) {
+    const id = await this.repository.findByBusinessId(table, String(fields.businessId));
+    if (id) await this.repository.update(table, id, fields);
+    else await this.repository.create(table, fields);
+  }
+}

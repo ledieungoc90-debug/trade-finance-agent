@@ -3,10 +3,10 @@ import { BitableRepository } from "../../src/feishu/bitable-repository.js";
 import { TABLE_DEFINITIONS } from "../../src/feishu/table-map.js";
 
 describe("BitableRepository", () => {
-  it("defines all nine finance tables", () => {
+  it("defines all finance tables", () => {
     expect(Object.keys(TABLE_DEFINITIONS)).toEqual([
       "customers", "suppliers", "sales", "purchases", "expenses",
-      "transactions", "allocations", "fxRates", "audit"
+      "transactions", "allocations", "fxRates", "audit", "receivables", "payables", "profitSummary"
     ]);
   });
 
