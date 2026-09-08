@@ -125,7 +125,7 @@ export class CardService {
           if (job.op.startsWith("open:")) { await this.menu(job.owner, job.op.slice(5), id); }
           else if (job.op.startsWith("menu:")) { await this.menu(job.owner, job.op.slice(5), id); }
           else {
-            if (!job.result) { job.result = await this.execute(job); this.jobs.put(id, job); }
+            if (!job.result) { job.result = await this.execute(job, id); this.jobs.put(id, job); }
             await this.send(job.owner, job.result, id.slice(0, 32));
           }
           job.done = true; job.finishedAt = now;
@@ -141,13 +141,15 @@ export class CardService {
       }
     } finally { this.busy = false; }
   }
-  private async execute(job: Job): Promise<Card> {
+  private async execute(job: Job, operationId: string): Promise<Card> {
     if (job.op === "report-refresh") {
+      if (!this.founders.has(job.owner)) return card("权限提示", [note("当前无权刷新报表。")]);
       if (!this.reports) return card("报表未配置", [note("请先配置应收、应付和利润汇总表。")]);
       await this.reports.refresh();
       return reportRefreshCard();
     }
     if (job.op === "settlement-list") {
+      if (!this.founders.has(job.owner)) return card("权限提示", [note("当前无权查看待结算业务。")]);
       const table: "sales" | "purchases" = job.form.table === "purchases" ? "purchases" : "sales";
       const rows = (await this.repository.list(table)).filter(row => ["approved", "partially_settled"].includes(String(row.fields.status)));
       return settlementListCard(rows.map(row => ({ table, recordId: row.record_id, businessId: String(row.fields.businessId ?? "-"), currency: row.fields.currency, balance: new Decimal(String(row.fields[table === "sales" ? "grossAmount" : "grossAmount"] ?? "0")).minus(String(row.fields[table === "sales" ? "receivedAmount" : "paidAmount"] ?? "0")).toFixed(2) })).filter(row => new Decimal(String(row.balance)).gt(0)));
@@ -198,17 +200,23 @@ export class CardService {
       const reviewTable = s.kind === "review-sale" ? "sales" : "purchases";
       if (!s.recordId || !["review_approve", "review_reject"].includes(job.op)) return card("无效审核操作", [note("请重新打开待审核列表。")]);
       const current = await this.repository.get(reviewTable, s.recordId);
-      if (current.status !== "pending_finance_review") return card("单据已处理", [note(`当前状态：${String(current.status)}`)]);
+      if (current.status !== "pending_finance_review") {
+        if (current.status === "approved" && job.op === "review_approve" && this.reports) await this.reports.refresh();
+        else return card("单据已处理", [note(`当前状态：${String(current.status)}`)]);
+        s.state = "submitted"; this.sessions.put(job.session, s);
+        return card("已确认入账", [note(`业务编号：${String(current.businessId ?? "-")}`)]);
+      }
       const status = job.op === "review_approve" ? "approved" : "rejected";
       await this.repository.update(reviewTable, s.recordId, { status });
+      if (status === "approved" && this.reports) await this.reports.refresh();
       s.state = "submitted";
       this.sessions.put(job.session, s);
       return card(status === "approved" ? "已确认入账" : "已退回修改", [note(`业务编号：${String(current.businessId ?? "-")}`)]);
     }
     if ((s.kind === "settlement-sale" || s.kind === "settlement-purchase") && job.op === "settlement_save") {
       if (!this.reports || !s.recordId || typeof job.form.amount !== "string") return card("结算失败", [note("请重新打开结算入口。")]);
-      if (s.kind === "settlement-sale") await this.reports.settleSale(job.owner, s.recordId, job.form.amount);
-      else await this.reports.settlePurchase(job.owner, s.recordId, job.form.amount);
+      if (s.kind === "settlement-sale") await this.reports.settleSale(job.owner, s.recordId, job.form.amount, Date.now(), operationId);
+      else await this.reports.settlePurchase(job.owner, s.recordId, job.form.amount, Date.now(), operationId);
       s.state = "submitted"; this.sessions.put(job.session, s);
       return card("结算已登记", [note("汇总表将在本次操作后同步。")]);
     }

@@ -17,23 +17,29 @@ export class ReportService {
 
   private requireFounder(owner: string) { if (!this.founders.has(owner)) throw new Error("founder required"); }
 
-  async settleSale(owner: string, recordId: string, amount: string, asOf = Date.now()): Promise<void> {
-    await this.settle(owner, "sales", recordId, amount, "receivedAmount", "receivableBalance", "collectionStatus", "lastReceivedOn", asOf);
+  async settleSale(owner: string, recordId: string, amount: string, asOf = Date.now(), operationId?: string): Promise<void> {
+    await this.settle(owner, "sales", recordId, amount, "receivedAmount", "receivableBalance", "collectionStatus", "lastReceivedOn", asOf, operationId);
   }
 
-  async settlePurchase(owner: string, recordId: string, amount: string, asOf = Date.now()): Promise<void> {
-    await this.settle(owner, "purchases", recordId, amount, "paidAmount", "payableBalance", "paymentStatus", "lastPaidOn", asOf);
+  async settlePurchase(owner: string, recordId: string, amount: string, asOf = Date.now(), operationId?: string): Promise<void> {
+    await this.settle(owner, "purchases", recordId, amount, "paidAmount", "payableBalance", "paymentStatus", "lastPaidOn", asOf, operationId);
   }
 
-  private async settle(owner: string, table: "sales" | "purchases", recordId: string, amount: string, totalField: string, balanceField: string, statusField: string, dateField: string, asOf: number) {
+  private async settle(owner: string, table: "sales" | "purchases", recordId: string, amount: string, totalField: string, balanceField: string, statusField: string, dateField: string, asOf: number, operationId?: string) {
     this.requireFounder(owner);
     const current = await this.repository.get(table, recordId);
     if (!['approved', 'partially_settled', 'settled'].includes(String(current.status))) throw new Error("approved record required");
+    if (operationId && current.lastSettlementId === operationId) {
+      const existing = { ...current, businessId: String(current.businessId ?? "-"), status: String(current.status ?? "") };
+      if (table === "sales") await this.upsertReceivable(buildReceivableRows([existing], asOf)[0], asOf);
+      else await this.upsertPayable(buildPayableRows([existing], asOf)[0], asOf);
+      return;
+    }
     const previous = new Decimal(String(current[totalField] ?? "0"));
     const next = previous.plus(amount);
     const settlement = calculateSettlement(String(current.grossAmount ?? "0"), next.toString());
-    await this.repository.update(table, recordId, { [totalField]: next.toFixed(2), [balanceField]: settlement.balance, [statusField]: settlement.status === "approved" ? "unsettled" : settlement.status, [dateField]: asOf });
-    const updated = { ...current, [totalField]: next.toFixed(2), [balanceField]: settlement.balance, [statusField]: settlement.status === "approved" ? "unsettled" : settlement.status, [dateField]: asOf };
+    const updated: Record<string, unknown> = { ...current, [totalField]: next.toFixed(2), [balanceField]: settlement.balance, [statusField]: settlement.status === "approved" ? "unsettled" : settlement.status, [dateField]: asOf, ...(operationId ? { lastSettlementId: operationId } : {}) };
+    await this.repository.update(table, recordId, { [totalField]: next.toFixed(2), [balanceField]: settlement.balance, [statusField]: settlement.status === "approved" ? "unsettled" : settlement.status, [dateField]: asOf, ...(operationId ? { lastSettlementId: operationId } : {}) });
     if (table === "sales") await this.upsertReceivable(buildReceivableRows([{ ...updated, businessId: String(updated.businessId ?? "-"), status: String(updated.status ?? "") }], asOf)[0], asOf);
     else await this.upsertPayable(buildPayableRows([{ ...updated, businessId: String(updated.businessId ?? "-"), status: String(updated.status ?? "") }], asOf)[0], asOf);
   }

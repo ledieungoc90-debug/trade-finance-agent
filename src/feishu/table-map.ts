@@ -1,8 +1,8 @@
 export const TABLE_DEFINITIONS = {
   customers: ["businessId", "name", "ownerOpenId", "paymentTermsDays", "defaultCurrency", "status"],
   suppliers: ["businessId", "name", "ownerOpenId", "paymentTermsDays", "status"],
-  sales: ["businessId", "customerId", "salesOpenId", "occurredOn", "currency", "grossAmount", "taxRate", "directCostNet", "dueOn", "receivedAmount", "receivableBalance", "collectionStatus", "lastReceivedOn", "status"],
-  purchases: ["businessId", "supplierId", "buyerOpenId", "occurredOn", "currency", "grossAmount", "taxRate", "dueOn", "paidAmount", "payableBalance", "paymentStatus", "lastPaidOn", "status"],
+  sales: ["businessId", "customerId", "salesOpenId", "occurredOn", "currency", "grossAmount", "taxRate", "directCostNet", "dueOn", "receivedAmount", "receivableBalance", "collectionStatus", "lastReceivedOn", "lastSettlementId", "status"],
+  purchases: ["businessId", "supplierId", "buyerOpenId", "occurredOn", "currency", "grossAmount", "taxRate", "dueOn", "paidAmount", "payableBalance", "paymentStatus", "lastPaidOn", "lastSettlementId", "status"],
   expenses: ["businessId", "applicantOpenId", "occurredOn", "category", "currency", "grossAmount", "approvalInstanceId", "status"],
   transactions: ["businessId", "source", "accountId", "occurredAt", "currency", "amount", "counterparty", "summary", "fingerprint", "status"],
   allocations: ["businessId", "transactionId", "targetType", "targetId", "amount", "differenceType", "status"],

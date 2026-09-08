@@ -32,6 +32,21 @@ it("allows founder partial then full collection and preserves approved business 
   expect(repo.records.sales!.get("sale-1")).toMatchObject({ receivedAmount: "100.00", receivableBalance: "0.00", collectionStatus: "settled", status: "approved" });
 });
 
+it("does not double-apply a settlement when summary sync is retried", async () => {
+  const repo = repoFixture();
+  let failOnce = true;
+  const findByBusinessId = repo.findByBusinessId;
+  repo.findByBusinessId = async (...args: Parameters<typeof findByBusinessId>) => {
+    if (failOnce && args[0] === "receivables") { failOnce = false; throw new Error("summary unavailable"); }
+    return findByBusinessId(...args);
+  };
+  const service = new ReportService(repo, new Set(["founder"]));
+  await expect(service.settleSale("founder", "sale-1", "40", 1_000, "settlement-job-1")).rejects.toThrow("summary unavailable");
+  await service.settleSale("founder", "sale-1", "40", 1_000, "settlement-job-1");
+  expect(repo.records.sales!.get("sale-1")).toMatchObject({ receivedAmount: "40.00", lastSettlementId: "settlement-job-1" });
+  expect(repo.creates.filter(item => item.table === "receivables")).toHaveLength(1);
+});
+
 it("rejects negative, excessive, and non-approved settlement", async () => {
   const repo = repoFixture();
   repo.records.sales!.set("pending", { businessId: "SALE-P", grossAmount: "20", status: "pending_finance_review" });

@@ -50,7 +50,7 @@
 11. `payables`：应付汇总
 12. `profitSummary`：利润汇总
 
-字段名必须与 `src/feishu/table-map.ts` 保持一致。销售表还需增加 `receivedAmount`、`receivableBalance`、`collectionStatus`、`lastReceivedOn`；采购表增加 `paidAmount`、`payableBalance`、`paymentStatus`、`lastPaidOn`。
+字段名必须与 `src/feishu/table-map.ts` 保持一致。销售表还需增加 `receivedAmount`、`receivableBalance`、`collectionStatus`、`lastReceivedOn`、`lastSettlementId`；采购表增加 `paidAmount`、`payableBalance`、`paymentStatus`、`lastPaidOn`、`lastSettlementId`。`lastSettlementId` 用于服务重试时识别已经成功写入的同一笔结算。
 
 报表阶段三张汇总表字段：
 

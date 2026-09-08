@@ -227,3 +227,47 @@ it("lets a founder register a partial collection from the finance menu", async (
     expect(records.sales?.get("sale")).toMatchObject({ receivedAmount: "40.00", receivableBalance: "60.00", collectionStatus: "partially_settled" });
   } finally { rmSync(dir, { recursive: true }); }
 });
+
+it("rechecks founder access when queued report jobs execute", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "finance-report-auth-"));
+  const founders = new Set(["ou_founder"]);
+  let listCalls = 0;
+  let refreshCalls = 0;
+  const repo = { async list() { listCalls++; return []; } } as unknown as BitableRepository;
+  const reports = { async refresh() { refreshCalls++; } } as unknown as ReportService;
+  const sent: Array<Record<string, unknown>> = [];
+  const client = { async request(_path: string, init: RequestInit) { sent.push(JSON.parse(String(init.body))); return {}; } } as FeishuClient;
+  try {
+    const service = new CardService(dir, founders, repo, client, reports);
+    service.enqueue({ event_id: "evt-refresh-auth", operator: { open_id: "ou_founder" }, action: { value: { op: "report_refresh" } } });
+    service.enqueue({ event_id: "evt-list-auth", operator: { open_id: "ou_founder" }, action: { value: { op: "settlement_list", table: "sales" } } });
+    founders.delete("ou_founder");
+    await service.drain();
+    expect(listCalls).toBe(0);
+    expect(refreshCalls).toBe(0);
+    expect(String(sent.at(-1)?.content)).toContain("无权");
+  } finally { rmSync(dir, { recursive: true }); }
+});
+
+it("refreshes reports after a founder approves a business record", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "finance-review-report-"));
+  const record = { businessId: "SALE-REPORT", status: "pending_finance_review" };
+  let refreshCalls = 0;
+  const repo = {
+    async list() { return [{ record_id: "sale", fields: record }]; },
+    async get() { return record; },
+    async update(_table: string, _id: string, fields: Record<string, unknown>) { Object.assign(record, fields); }
+  } as unknown as BitableRepository;
+  const reports = { async refresh() { refreshCalls++; } } as unknown as ReportService;
+  const client = { async request() { return {}; } } as unknown as FeishuClient;
+  try {
+    const service = new CardService(dir, new Set(["ou_founder"]), repo, client, reports);
+    service.enqueue({ event_id: "evt-report-open", operator: { open_id: "ou_founder" }, action: { value: { op: "review_open", table: "sales", recordId: "sale" } } });
+    await service.drain();
+    const session = new CardStore<Record<string, unknown>>(join(dir, "card-sessions")).all().find(([, value]) => value.kind === "review-sale")![0];
+    service.enqueue({ event_id: "evt-report-approve", operator: { open_id: "ou_founder" }, action: { value: { op: "review_approve", session, version: 0 } } });
+    await service.drain();
+    expect(record.status).toBe("approved");
+    expect(refreshCalls).toBe(1);
+  } finally { rmSync(dir, { recursive: true }); }
+});
