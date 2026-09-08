@@ -2,6 +2,8 @@ import type { FeishuClient } from "./client.js";
 import type { FinanceTable } from "./table-map.js";
 
 type TableIds = Partial<Record<FinanceTable, string>>;
+const NUMBER_FIELDS = new Set(["grossAmount", "taxRate", "directCostNet", "receivedAmount", "receivableBalance", "paidAmount", "payableBalance", "amount", "previousAmount", "nextAmount", "originalAmount", "settledAmount", "balance", "revenue", "directCost", "expense", "profit"]);
+const normalizeFields = (fields: Record<string, unknown>) => Object.fromEntries(Object.entries(fields).map(([key, value]) => [key, NUMBER_FIELDS.has(key) && typeof value === "string" && value.trim() !== "" ? Number(value) : value]));
 
 export class BitableRepository {
   async list(table: FinanceTable): Promise<Array<{ record_id: string; fields: Record<string, unknown> }>> {
@@ -42,7 +44,7 @@ export class BitableRepository {
   async create(table: FinanceTable, fields: Record<string, unknown>): Promise<string> {
     const data = await this.client.request<{ record: { record_id: string } }>(
       `/bitable/v1/apps/${this.appToken}/tables/${this.tableId(table)}/records`,
-      { method: "POST", body: JSON.stringify({ fields }) }
+      { method: "POST", body: JSON.stringify({ fields: normalizeFields(fields) }) }
     );
     return data.record.record_id;
   }
@@ -54,7 +56,7 @@ export class BitableRepository {
   ): Promise<void> {
     await this.client.request(
       `/bitable/v1/apps/${this.appToken}/tables/${this.tableId(table)}/records/${recordId}`,
-      { method: "PUT", body: JSON.stringify({ fields }) }
+      { method: "PUT", body: JSON.stringify({ fields: normalizeFields(fields) }) }
     );
   }
 

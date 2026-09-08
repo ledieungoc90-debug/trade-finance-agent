@@ -34,6 +34,13 @@ describe("BitableRepository", () => {
     );
   });
 
+  it("normalizes decimal strings for number fields", async () => {
+    const request = vi.fn().mockResolvedValue({ record: { record_id: "rec_1" } });
+    const repository = new BitableRepository({ request } as never, "base_1", { sales: "tbl_sales" });
+    await repository.update("sales", "rec_1", { receivedAmount: "40.00", collectionStatus: "partially_settled" });
+    expect(JSON.parse(String(request.mock.calls[0]?.[1]?.body))).toEqual({ fields: { receivedAmount: 40, collectionStatus: "partially_settled" } });
+  });
+
   it("reads every page of an active directory", async () => {
     const request = vi.fn()
       .mockResolvedValueOnce({ items: [{ record_id: "rec_1", fields: { name: "A" } }], has_more: true, page_token: "next" })
