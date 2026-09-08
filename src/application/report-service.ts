@@ -32,6 +32,10 @@ export class ReportService {
     const ledgerBusinessId = operationId ? `SETTLEMENT-${operationId}` : undefined;
     let ledgerRecordId: string | undefined;
     if (ledgerBusinessId) {
+      const pending = (await this.repository.list("allocations"))
+        .filter(row => row.fields.targetId === recordId && row.fields.status === "pending" && row.fields.businessId !== ledgerBusinessId)
+        .sort((a, b) => Number(a.fields.createdAt ?? 0) - Number(b.fields.createdAt ?? 0));
+      if (pending.length) throw new Error("earlier settlement pending");
       ledgerRecordId = await this.repository.findByBusinessId("allocations", ledgerBusinessId);
       if (ledgerRecordId) {
         const ledger = await this.repository.get("allocations", ledgerRecordId);

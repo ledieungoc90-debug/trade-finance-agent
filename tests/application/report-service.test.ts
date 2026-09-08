@@ -65,6 +65,22 @@ it("recovers an older settlement after a later settlement succeeds", async () =>
   expect([...repo.records.allocations!.values()].filter(row => row.status === "applied")).toHaveLength(2);
 });
 
+it("serializes later settlements behind an older source-write failure", async () => {
+  const repo = repoFixture();
+  let failSourceOnce = true;
+  const update = repo.update;
+  repo.update = async (...args: Parameters<typeof update>) => {
+    if (failSourceOnce && args[0] === "sales") { failSourceOnce = false; throw new Error("source unavailable"); }
+    return update(...args);
+  };
+  const service = new ReportService(repo, new Set(["founder"]));
+  await expect(service.settleSale("founder", "sale-1", "40", 1_000, "settlement-job-a")).rejects.toThrow("source unavailable");
+  await expect(service.settleSale("founder", "sale-1", "50", 2_000, "settlement-job-b")).rejects.toThrow("earlier settlement pending");
+  await service.settleSale("founder", "sale-1", "40", 3_000, "settlement-job-a");
+  await service.settleSale("founder", "sale-1", "50", 4_000, "settlement-job-b");
+  expect(repo.records.sales!.get("sale-1")).toMatchObject({ receivedAmount: "90.00" });
+});
+
 it("rejects negative, excessive, and non-approved settlement", async () => {
   const repo = repoFixture();
   repo.records.sales!.set("pending", { businessId: "SALE-P", grossAmount: "20", status: "pending_finance_review" });
