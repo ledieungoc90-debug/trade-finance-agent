@@ -123,3 +123,72 @@ it("does not roll back a progressed deterministic session when delivery is retri
     expect(sessions.get("same-delivery")).toMatchObject({ version: 1, state: "review", recordId: "rec-1" });
   } finally { rmSync(dir, { recursive: true }); }
 });
+
+it("lists pending records and lets a founder approve exactly once", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "finance-review-"));
+  const records: Record<"sales" | "purchases", Map<string, Record<string, unknown>>> = {
+    sales: new Map([
+      ["rec-sale", { businessId: "SALE-1", customerId: "CUS-1", salesOpenId: "ou_founder", occurredOn: Date.parse("2026-09-08T00:00:00+08:00"), currency: "CNY", grossAmount: 100, taxRate: 0.13, directCostNet: 40, status: "pending_finance_review" }],
+      ["rec-approved", { businessId: "SALE-OLD", status: "approved" }]
+    ]),
+    purchases: new Map([["rec-purchase", { businessId: "PURCHASE-1", supplierId: "SUP-1", buyerOpenId: "ou_founder", occurredOn: Date.parse("2026-09-07T00:00:00+08:00"), currency: "USD", grossAmount: 20, taxRate: 0, status: "pending_finance_review" }]])
+  };
+  const updates: Array<{ table: string; id: string; fields: Record<string, unknown> }> = [];
+  const sent: Array<Record<string, unknown>> = [];
+  const repo = {
+    async list(table: "sales" | "purchases") { return [...records[table].entries()].map(([record_id, fields]) => ({ record_id, fields })); },
+    async get(table: "sales" | "purchases", id: string) { return records[table].get(id)!; },
+    async update(table: "sales" | "purchases", id: string, fields: Record<string, unknown>) {
+      updates.push({ table, id, fields });
+      records[table].set(id, { ...records[table].get(id), ...fields });
+    }
+  } as unknown as BitableRepository;
+  const client = { async request(_path: string, init: RequestInit) { sent.push(JSON.parse(String(init.body))); return {}; } } as FeishuClient;
+  try {
+    const service = new CardService(dir, new Set(["ou_founder"]), repo, client);
+    await service.menu("ou_founder", "finance_directory", "directory-menu");
+    expect(String(sent.at(-1)?.content)).toContain("待审核单据");
+
+    service.enqueue({ event_id: "evt-list", operator: { open_id: "ou_founder" }, action: { value: { op: "review_list" } } });
+    await service.drain();
+    const list = String(sent.at(-1)?.content);
+    expect(list).toContain("SALE-1");
+    expect(list).toContain("PURCHASE-1");
+    expect(list).not.toContain("SALE-OLD");
+
+    service.enqueue({ event_id: "evt-open", operator: { open_id: "ou_founder" }, action: { value: { op: "review_open", table: "sales", recordId: "rec-sale" } } });
+    await service.drain();
+    const detail = String(sent.at(-1)?.content);
+    expect(detail).toContain("确认入账");
+    expect(detail).toContain("税率：13%");
+    expect(detail).not.toContain("税率：0.13");
+    const reviewSession = new CardStore<Record<string, unknown>>(join(dir, "card-sessions")).all().find(([, value]) => value.kind === "review-sale")![0];
+    const approve = { event_id: "evt-approve", operator: { open_id: "ou_founder" }, action: { value: { op: "review_approve", session: reviewSession, version: 0 } } };
+    expect(service.enqueue({ ...approve, operator: { open_id: "ou_other" } })).toMatchObject({ toast: { type: "error" } });
+    service.enqueue(approve);
+    service.enqueue(approve);
+    await service.drain();
+    expect(updates).toEqual([{ table: "sales", id: "rec-sale", fields: { status: "approved" } }]);
+    expect(records.sales.get("rec-sale")?.status).toBe("approved");
+  } finally { rmSync(dir, { recursive: true }); }
+});
+
+it("lets a founder reject a pending purchase", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "finance-reject-"));
+  const record: Record<string, unknown> = { businessId: "PURCHASE-2", supplierId: "SUP-1", buyerOpenId: "ou_founder", occurredOn: Date.now(), currency: "CNY", grossAmount: 50, taxRate: 0, status: "pending_finance_review" };
+  const repo = {
+    async list() { return [{ record_id: "rec-purchase", fields: record }]; },
+    async get() { return record; },
+    async update(_table: string, _id: string, fields: Record<string, unknown>) { Object.assign(record, fields); }
+  } as unknown as BitableRepository;
+  const client = { async request() { return {}; } } as unknown as FeishuClient;
+  try {
+    const service = new CardService(dir, new Set(["ou_founder"]), repo, client);
+    service.enqueue({ event_id: "evt-open-purchase", operator: { open_id: "ou_founder" }, action: { value: { op: "review_open", table: "purchases", recordId: "rec-purchase" } } });
+    await service.drain();
+    const session = new CardStore<Record<string, unknown>>(join(dir, "card-sessions")).all().find(([, value]) => value.kind === "review-purchase")![0];
+    service.enqueue({ event_id: "evt-reject", operator: { open_id: "ou_founder" }, action: { value: { op: "review_reject", session, version: 0 } } });
+    await service.drain();
+    expect(record.status).toBe("rejected");
+  } finally { rmSync(dir, { recursive: true }); }
+});
